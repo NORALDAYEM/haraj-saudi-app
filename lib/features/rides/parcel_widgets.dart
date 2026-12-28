@@ -470,6 +470,8 @@ class HandoverCodesCard extends StatelessWidget {
           ),
         );
     final picked = status == 'onTheWay' || status == 'delivered';
+    // الإدارة قد توقف رمز إحدى الخطوتين، فلا يظهر مربعه.
+    final hasPickup = pickupCode.isNotEmpty || pickupElsewhere, hasDelivery = deliveryCode.isNotEmpty || deliveryElsewhere;
     final pick = context.tint('trackCodePick') ?? p.success;
     final drop = context.tint('trackCodeDrop') ?? p.primary;
     return Column(
@@ -478,13 +480,15 @@ class HandoverCodesCard extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (ride)
+            if (!hasPickup) ...const <Widget>[]
+            else if (ride)
               box('رمز الركوب', 'أعطه للكابتن عند ركوبك', pickupCode, pick, picked)
             else
               box('رمز الاستلام', pickupElsewhere ? 'عند البائع: يظهر في تطبيقه' : 'أعطه للمندوب عند استلامه الطلبية', pickupCode, pick, picked,
                   pickupElsewhere),
-            const SizedBox(width: 8),
-            if (ride)
+            if (hasPickup && hasDelivery) const SizedBox(width: 8),
+            if (!hasDelivery) ...const <Widget>[]
+            else if (ride)
               box('رمز الوصول', 'أعطه للكابتن عند وصولك', deliveryCode, drop, status == 'delivered')
             else
               box('رمز التسليم', deliveryElsewhere ? 'عند المستلم: يظهر في تطبيقه' : 'أعطه للمندوب بعد استلام الطلبية', deliveryCode, drop,
@@ -579,8 +583,8 @@ class IncomingHandoverCard extends StatelessWidget {
                       icon: const Icon(Icons.call_rounded, size: 20),
                     ),
             ),
-            const SizedBox(height: 8),
-            Container(
+            if (code.isNotEmpty) const SizedBox(height: 8),
+            if (code.isNotEmpty) Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
@@ -747,8 +751,8 @@ class _ReceiptSheetState extends State<_ReceiptSheet> {
 /// نافذة السائق لإثبات الاستلام أو التسليم: إدخال الرمز وتصوير الطرد (المشوار بالرمز فقط).
 /// تبقى مفتوحة بما أُدخل فيها حتى يؤكد السيرفر عبر [onSubmit]، وتعيد true عند النجاح.
 Future<bool> showHandoverSheet(BuildContext context, HarajState st,
-        {required bool pickup, bool ride = false, bool? photos, Map? cart, required Future<void> Function(HandoverProof) onSubmit}) async =>
-    await showUiaSheet<bool>(context, builder: (_) => _HandoverSheet(st: st, pickup: pickup, ride: ride, photos: photos ?? !ride, cart: cart, onSubmit: onSubmit)) ?? false;
+        {required bool pickup, bool ride = false, bool code = true, bool? photos, Map? cart, required Future<void> Function(HandoverProof) onSubmit}) async =>
+    await showUiaSheet<bool>(context, builder: (_) => _HandoverSheet(st: st, pickup: pickup, ride: ride, code: code, photos: photos ?? !ride, cart: cart, onSubmit: onSubmit)) ?? false;
 
 class _HandoverSheet extends StatefulWidget {
   final HarajState st;
@@ -756,10 +760,13 @@ class _HandoverSheet extends StatefulWidget {
   final bool ride;
   final bool photos;
 
+  /// خطوة أوقفت الإدارة رمزها تكتمل بالصور وحدها.
+  final bool code;
+
   /// طلب متجر: معه خانة فاتورة الدفع عند الاستلام.
   final Map? cart;
   final Future<void> Function(HandoverProof) onSubmit;
-  const _HandoverSheet({required this.st, required this.pickup, required this.ride, required this.photos, this.cart, required this.onSubmit});
+  const _HandoverSheet({required this.st, required this.pickup, required this.ride, this.code = true, required this.photos, this.cart, required this.onSubmit});
 
   @override
   State<_HandoverSheet> createState() => _HandoverSheetState();
@@ -778,7 +785,7 @@ class _HandoverSheetState extends State<_HandoverSheet> {
     super.dispose();
   }
 
-  bool get _ready => normalizeDigits(_code.text).trim().length == 4 && (!widget.photos || _photos.isNotEmpty);
+  bool get _ready => (!widget.code || normalizeDigits(_code.text).trim().length == 4) && (!widget.photos || _photos.isNotEmpty);
 
   Future<void> _submit() async {
     setState(() {
@@ -801,13 +808,15 @@ class _HandoverSheetState extends State<_HandoverSheet> {
       title: widget.ride
           ? (widget.pickup ? 'بدء المشوار' : 'إنهاء المشوار')
           : (widget.pickup ? 'استلام الطلبية' : 'تسليم الطلبية للمستلم'),
-      subtitle: widget.ride
+      subtitle: !widget.code
+          ? (widget.pickup ? 'صوّر الطلبية قبل التحرك.' : 'صوّر الطلبية بعد تسليمها.')
+          : widget.ride
           ? (widget.pickup ? 'اطلب من الراكب رمز الركوب قبل التحرك.' : 'اطلب من الراكب رمز الوصول بعد استلام الأجرة كاش.')
           : widget.pickup
           ? (widget.photos ? 'اطلب رمز الاستلام عند استلام الطلبية، وصوّرها قبل التحرك.' : 'اطلب رمز الاستلام من المتجر بعد الدفع واستلام الطلب.')
           : !widget.photos ? 'اطلب من العميل رمز التسليم بعد استلام المبلغ منه.' : 'اطلب من المستلم رمز التسليم بعد أن يتأكد من الطلبية، وصوّرها عند التسليم.',
       children: [
-        TextField(
+        if (widget.code) TextField(
           controller: _code,
           keyboardType: TextInputType.number,
           maxLength: 4,
@@ -822,7 +831,7 @@ class _HandoverSheetState extends State<_HandoverSheet> {
             prefixIcon: const Icon(Icons.pin_rounded),
           ),
         ),
-        if (widget.photos) const SizedBox(height: 12),
+        if (widget.photos && widget.code) const SizedBox(height: 12),
         if (widget.photos) PhotoUploadStrip(
           st: widget.st,
           max: 4,

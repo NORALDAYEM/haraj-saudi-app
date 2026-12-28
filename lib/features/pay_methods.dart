@@ -5,12 +5,13 @@ import '../core/ui_text.dart';
 import '../main.dart';
 import 'requests_pages.dart' show ensureSignedIn;
 import 'shared/uia_widgets.dart';
+import 'support_page.dart';
 import 'ui_kit.dart';
 
 /// طريقة الدفع كما سُجلت مع الطلب. الطلبات القديمة كلها نقداً.
 String payLabelOf(Map j) => '${j['paymentLabel'] ?? ''}'.isEmpty ? uiText('نقداً')! : '${j['paymentLabel']}';
 
-IconData _payIcon(String kind) => switch (kind) { 'cash' => Icons.payments_rounded, 'paypal' => Icons.credit_card_rounded, _ => Icons.account_balance_rounded };
+IconData _payIcon(String kind) => switch (kind) { 'cash' => Icons.payments_rounded, 'paypal' => Icons.credit_card_rounded, 'support' => Icons.support_agent_rounded, _ => Icons.account_balance_rounded };
 
 Widget _mark(BuildContext context, PaymentMethod m, {double size = 30}) => m.imageUrl.isNotEmpty
     ? NetworkPhoto(url: m.imageUrl, width: size, height: size, fit: BoxFit.contain, borderRadius: BorderRadius.circular(8))
@@ -62,6 +63,112 @@ class PayMethodTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// الشحن عبر الدعم الفني: يختار العدد، ثم تكتمل العملية في محادثته مع المشرف.
+class SupportTopUpCard extends StatelessWidget {
+  final HarajState st;
+  final PaymentMethod method;
+  const SupportTopUpCard(this.st, this.method, {super.key});
+
+  Future<void> _open(BuildContext context) async {
+    if (!await ensureSignedIn(context, st) || !context.mounted) return;
+    final sent = await showUiaSheet<bool>(context, builder: (_) => _SupportTopUpSheet(st: st, method: method));
+    if (sent != true || !context.mounted) return;
+    await Navigator.push(context, stateRoute(st, () => SupportChatPage(st, refKind: 'coins', refId: 'topup', title: uiText('شحن العملات')!)));
+    // أُضيفت العملات أثناء المحادثة، فيظهر الرصيد الجديد عند الرجوع.
+    try {
+      await st.refreshWallet();
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+        child: ListTile(
+          leading: _mark(context, method),
+          title: RawText(method.label, style: context.txStrong),
+          subtitle: method.note.isEmpty ? null : RawText(method.note, style: context.txSub),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => _open(context),
+        ),
+      );
+}
+
+class _SupportTopUpSheet extends StatefulWidget {
+  final HarajState st;
+  final PaymentMethod method;
+  const _SupportTopUpSheet({required this.st, required this.method});
+
+  @override
+  State<_SupportTopUpSheet> createState() => _SupportTopUpSheetState();
+}
+
+class _SupportTopUpSheetState extends State<_SupportTopUpSheet> {
+  HarajState get st => widget.st;
+  final _own = TextEditingController();
+  late int _coins = st.packages.firstOrNull?.coins ?? 0;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _own.dispose();
+    super.dispose();
+  }
+
+  bool get _custom => _own.text.trim().isNotEmpty;
+  int get _count => _custom ? int.tryParse(normalizeDigits(_own.text).trim()) ?? 0 : _coins;
+  double get _price => _custom ? _count * st.coinPriceSar : st.packages.where((x) => x.coins == _coins).firstOrNull?.priceSar.toDouble() ?? 0;
+  bool get _ready => _custom ? _count >= st.customMinCoins && _count <= st.customMaxCoins : _coins > 0;
+
+  Future<void> _send() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await st.requestSupportTopUp(_count, custom: _custom);
+      if (mounted) Navigator.pop(context, true);
+      return;
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) => SheetBody(children: [
+        RawText(widget.method.label, style: context.txTitle),
+        const SizedBox(height: 6),
+        Text('اختر عدد العملات، ثم تفتح لك محادثة مع الدعم. تُضاف العملات بعد تأكيد استلام المبلغ.', style: context.txSub),
+        const SizedBox(height: 12),
+        PickRow([
+          for (final x in st.packages)
+            PickChip(
+              label: '${x.coins} عملة',
+              selected: !_custom && _coins == x.coins,
+              onSelected: (_) => setState(() {
+                _own.clear();
+                _coins = x.coins;
+              }),
+            ),
+        ], padding: EdgeInsets.zero),
+        if (st.customCoinsEnabled) ...[
+          const SizedBox(height: 10),
+          TextField(
+            controller: _own,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(labelText: uiText('أو اكتب العدد'), hintText: 'من ${st.customMinCoins} إلى ${st.customMaxCoins}', counterText: ''),
+          ),
+        ],
+        const SizedBox(height: 10),
+        Text('السعر: ${formatSar(_price)}', style: context.txStrong),
+        if (_error != null) ...[const SizedBox(height: 10), InfoNote(Icons.error_outline_rounded, _error!, color: context.palette.danger)],
+        const SizedBox(height: 14),
+        BusyButton(onPressed: _ready ? _send : null, busy: _busy, icon: Icons.support_agent_rounded, label: 'متابعة مع الدعم'),
+      ]);
 }
 
 /// شحن العملات بتحويل بنكي أو محفظة محلية: تُضاف العملات بعد أن تراجع الإدارة الإيصال.

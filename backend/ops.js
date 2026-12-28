@@ -195,14 +195,16 @@ function registerOpsRoutes(app, deps) {
     Object.values(store.support).find((t) => t.userId === userId && t.status !== 'closed' && refKey(t.ref) === refKey(ref)) || null;
 
   /** ما تخصه المحادثة: طلب أو إعلان، لمن هو طرف فيه فقط. { ref, party, category } أو null. */
+  const TOPUP_REF = { kind: 'coins', id: 'topup', title: 'شحن العملات' };
   function readRef(raw, uid) {
     const kind = String((raw && raw.kind) || '');
-    const id = str(raw && raw.id, 64);
+    const id = kind === 'coins' ? TOPUP_REF.id : str(raw && raw.id, 64);
     const found = (item, title, party, category) => {
       if (!item || !party) return null;
       const c = [category, 'shipping'].find((x) => control.activeOption('support.categories', x));
       return { ref: { kind, id, title: str(title, 120) }, party, category: c || '' };
     };
+    if (kind === 'coins') return found(true, TOPUP_REF.title, 'buyer', 'payment');
     if (kind === 'listing') {
       const l = own(store.listings, id);
       const mine = l && (l.userId === uid || adminApi.business.can(l.userId, uid, 'items'));
@@ -262,6 +264,7 @@ function registerOpsRoutes(app, deps) {
       : {}),
     createdAt: t.createdAt,
     updatedAt: t.updatedAt,
+    want: t.want || null,
     unread: forAdmin ? t.unreadAgent || 0 : t.unreadUser || 0,
     lastMessage: t.messages.length ? t.messages[t.messages.length - 1] : null,
     messages: t.messages,
@@ -306,6 +309,33 @@ function registerOpsRoutes(app, deps) {
     }) });
   });
 
+  const tooMany = (userId) => Object.values(store.support).filter((x) => x.userId === userId).length > 200;
+  const tooFast = (t) => t.messages.filter((m) => m.from === 'user' && Date.now() - Date.parse(m.at) < 60000).length >= control.get('support.userPerMinute');
+  function openTicket(userId, extra) {
+    const t = { id: rid('T'), number: nextTicketNumber(), userId, ...extra, status: 'waiting', agent: null, createdAt: iso(), updatedAt: iso(), messages: [] };
+    store.support[t.id] = t;
+    addMessage(t, 'system', 'تم استلام طلبك، سيتم توصيلك بأحد مشرفي الدعم الفني قريباً.');
+    return t;
+  }
+  /** الشحن عبر الدعم: محادثة واحدة لشحن المستخدم، وما يريد شحنه الآن يظهر للمشرف أعلاها. */
+  const support = {
+    request(user, want) {
+      let t = activeTicketOf(user.userId, TOPUP_REF);
+      if (!t && tooMany(user.userId)) return { error: 'Too many tickets.', code: 'LIMIT', status: 429 };
+      if (t && tooFast(t)) return { error: 'Slow down.', code: 'LIMIT', status: 429 };
+      t = t || openTicket(user.userId, { subject: TOPUP_REF.title, category: control.activeOption('support.categories', 'payment') ? 'payment' : '', ref: TOPUP_REF, party: 'buyer' });
+      t.want = { ...want, at: iso() };
+      addMessage(t, 'user', `أريد شحن ${want.coins} عملة بمبلغ ${want.sar} ريال.`);
+      return { ticket: ticketView(t, false) };
+    },
+    ticket: (req, res) => supportTicket(req, res),
+    done(t, p) {
+      delete t.want;
+      addMessage(t, 'system', `أُضيفت ${p.coins} عملة إلى رصيدك. رقم العملية: ${p.reference}`);
+      t.unreadUser = (t.unreadUser || 0) + 1;
+    },
+  };
+
   app.post('/api/support/ticket', requireAppKey, requireUser, (req, res) => {
     const text = str(req.body && req.body.text, 2000).trim();
     if (!text) return res.status(400).json({ error: 'Write your message.', code: 'INVALID_INPUT' });
@@ -319,25 +349,14 @@ function registerOpsRoutes(app, deps) {
     if (req.body.ref && !about) return res.status(404).json({ error: 'هذا الطلب أو الإعلان غير موجود أو لست طرفاً فيه.', code: 'NOT_FOUND' });
     t = t || activeTicketOf(req.user.userId, topic && topic.ref);
     if (!t) {
-      const open = Object.values(store.support).filter((x) => x.userId === req.user.userId).length;
-      if (open > 200) return res.status(429).json({ error: 'Too many tickets.', code: 'LIMIT' });
-      t = {
-        id: rid('T'),
-        number: nextTicketNumber(),
-        userId: req.user.userId,
+      if (tooMany(req.user.userId)) return res.status(429).json({ error: 'Too many tickets.', code: 'LIMIT' });
+      t = openTicket(req.user.userId, {
         subject: str(req.body.subject, 80) || (topic && topic.ref.title) || text.slice(0, 60),
         category: topic ? topic.category : control.activeOption('support.categories', req.body.category) ? req.body.category : '',
         ...(topic ? { ref: topic.ref, party: topic.party } : {}),
-        status: 'waiting',
-        agent: null,
-        createdAt: iso(),
-        updatedAt: iso(),
-        messages: [],
-      };
-      store.support[t.id] = t;
-      addMessage(t, 'system', 'تم استلام طلبك، سيتم توصيلك بأحد مشرفي الدعم الفني قريباً.');
+      });
     }
-    if (t.messages.filter((m) => m.from === 'user' && Date.now() - Date.parse(m.at) < 60000).length >= control.get('support.userPerMinute')) {
+    if (tooFast(t)) {
       return res.status(429).json({ error: 'Slow down.', code: 'LIMIT' });
     }
     addMessage(t, 'user', text);
@@ -449,7 +468,7 @@ function registerOpsRoutes(app, deps) {
     res.json({ ok: true, ticket: ticketView(t, false) });
   });
 
-  app.get('/api/admin/support', requirePerm('support.chat', 'support.view', 'support.close'), (req, res) => {
+  app.get('/api/admin/support', requirePerm('support.chat', 'support.view', 'support.close', 'support.topup'), (req, res) => {
     const status = str(req.query.status, 16) || 'active';
     let list = Object.values(store.support).filter((t) => !scopeOf(req.admin) || inScope(req.admin, t.userId || '')).filter((t) => handles(req.admin, t));
     const category = str(req.query.category, 40);
@@ -516,7 +535,7 @@ function registerOpsRoutes(app, deps) {
     return t;
   }
 
-  app.get('/api/admin/support/:id', requirePerm('support.chat', 'support.view', 'support.close'), (req, res) => {
+  app.get('/api/admin/support/:id', requirePerm('support.chat', 'support.view', 'support.close', 'support.topup'), (req, res) => {
     const t = supportTicket(req, res);
     if (!t) return;
     if (t.agent === req.admin.username && t.unreadAgent) {
@@ -649,7 +668,7 @@ function registerOpsRoutes(app, deps) {
     });
   });
 
-  return { resolveAdmin, hasPerm };
+  return { resolveAdmin, hasPerm, support };
 }
 
 module.exports = { registerOpsRoutes };

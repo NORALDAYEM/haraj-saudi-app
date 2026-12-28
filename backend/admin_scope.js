@@ -12,7 +12,7 @@ const SCOPED = new Set([
   'comments.moderate', 'comments.restore', 'comments.delete', 'jobs.manage', 'jobs.restore', 'jobs.feature', 'jobs.delete', 'cvs.view', 'cvs.manage',
   'requests.view', 'requests.manage', 'requests.price', 'requests.assign', 'support.view', 'support.chat', 'support.close', 'reports.view', 'reports.manage', 'monitor.abuse',
   'notifications.send', 'notifications.broadcast', 'geo.edit',
-  'users.phoneEdit', 'users.location', 'partners.create', 'payments.view', 'payments.resolve', 'coins.grant', 'coins.deduct', 'coins.refund', 'dues.settle',
+  'users.phoneEdit', 'users.location', 'partners.create', 'payments.view', 'payments.resolve', 'support.topup', 'coins.grant', 'coins.deduct', 'coins.refund', 'dues.settle',
   'badges.grant', 'ids.grant', 'chats.monitor', 'push.test', 'popups.manage', 'popups.delete', 'moderators.manage', 'audit.view',
   'countries.visibility', 'countries.block', 'countries.sections', 'countries.messages', 'countries.design',
 ]);

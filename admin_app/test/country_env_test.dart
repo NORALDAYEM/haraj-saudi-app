@@ -75,7 +75,7 @@ void main() {
     for (final id in ['keys', 'admins', 'backups', 'categories', 'packages', 'maps', 'branding', 'badges', 'ids', 'pushSettings']) {
       expect(page(id).sharedIn(s), isTrue, reason: id);
     }
-    for (final id in ['content', 'texts', 'music', 'permissions', 'messages', 'sounds', 'themes', 'trips', 'studio', 'bars', 'controlCenter', 'tiles', 'users', 'payments', 'popups', 'account']) {
+    for (final id in ['content', 'texts', 'music', 'permissions', 'messages', 'sounds', 'themes', 'trips', 'studio', 'bars', 'mapLook', 'deliveryLook', 'deliveryOrder', 'deliveryCodes', 'controlCenter', 'tiles', 'users', 'payments', 'popups', 'account']) {
       expect(page(id).sharedIn(s), isFalse, reason: id);
     }
   });
@@ -84,7 +84,7 @@ void main() {
     final s = _session(perms: [...PermissionCatalog.scoped], env: [...PermissionCatalog.env], countries: ['SD']);
     await s.setCountry('SD', 'السودان');
     final mine = _pages(s);
-    expect(mine, containsAll(['dashboard', 'users', 'kyc', 'partners', 'listings', 'jobs', 'mainSections', 'listingFields', 'requests', 'live', 'trips', 'tickets', 'reports', 'chats', 'payments', 'dues', 'popups', 'push', 'sounds', 'messages', 'controlCenter', 'features', 'actions', 'permissions', 'geo', 'countryRules', 'bars', 'studio', 'themes', 'content', 'appTexts', 'texts', 'layouts', 'boards', 'landmarks', 'tiles', 'options', 'music', 'audit']));
+    expect(mine, containsAll(['dashboard', 'users', 'kyc', 'partners', 'listings', 'jobs', 'mainSections', 'listingFields', 'requests', 'live', 'trips', 'tickets', 'reports', 'chats', 'payments', 'dues', 'popups', 'push', 'sounds', 'messages', 'controlCenter', 'features', 'actions', 'permissions', 'geo', 'countryRules', 'bars', 'studio', 'mapLook', 'deliveryLook', 'deliveryOrder', 'deliveryCodes', 'themes', 'content', 'appTexts', 'texts', 'layouts', 'boards', 'landmarks', 'tiles', 'options', 'music', 'audit']));
     for (final id in ['keys', 'admins', 'backups', 'build', 'branding', 'dbTables', 'adminSecurity', 'packages', 'categories']) {
       expect(mine, isNot(contains(id)), reason: id);
     }

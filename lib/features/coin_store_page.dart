@@ -124,6 +124,7 @@ class _CoinStorePageState extends State<CoinStorePage> {
                   // الشحن موقوف من الإدارة: لا باقات ولا رسالة، إلا لمن له دفعة لم تكتمل.
                   if (st.canTopUp || st.pendingOrderId != null) ...[
                     const SectionTitle('اشحن رصيدك'),
+                    if (st.payMethods('coins').where((m) => m.kind == 'support').firstOrNull case final m?) SupportTopUpCard(st, m),
                     if (st.payMethods('coins').any((m) => m.kind == 'transfer')) TransferTopUpSection(st),
                     if (st.paypalOn || st.pendingOrderId != null) PayPalTopUpSection(st),
                   ],

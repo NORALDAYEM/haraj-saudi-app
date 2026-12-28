@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
+import '../control_kit.dart' show toLatinDigits;
 import '../nav.dart';
 import '../session.dart';
 import '../ui.dart';
@@ -673,6 +674,18 @@ class _SupportTicketPageState extends State<SupportTicketPage> {
     await _act('/close', 'تم إغلاق المحادثة');
   }
 
+  /// يضيف العملات لصاحب المحادثة بعد استلام المبلغ منه، برقم إيصال لا يتكرر.
+  Future<void> _topup() async {
+    final want = asMap(_ticket?['want']);
+    final d = await showDialog<Map<String, dynamic>>(context: context, builder: (_) => _TopupDialog(want: want, name: '${_ticket?['userName'] ?? ''}'));
+    if (d == null || !mounted) return;
+    setState(() => _acting = true);
+    final ok = await runAction(context, widget.session, () => widget.session.api.post('/api/admin/support/${widget.id}/topup', d), success: 'أُضيفت ${d['coins']} عملة وأُشعر المستخدم');
+    if (!mounted) return;
+    setState(() => _acting = false);
+    if (ok) await _load();
+  }
+
   Future<void> _send() async {
     final text = _msg.text.trim();
     if (text.isEmpty || _sending) return;
@@ -698,6 +711,7 @@ class _SupportTicketPageState extends State<SupportTicketPage> {
           title: Text(t == null ? 'محادثة الدعم' : '${t['userName']}'),
           bottom: const TabBar(tabs: [Tab(text: 'المحادثة'), Tab(text: 'بيانات المستخدم')]),
           actions: [
+            if (t != null && _canTopup(t)) IconButton(tooltip: 'شحن عملات', onPressed: _acting ? null : _topup, icon: const Icon(Icons.monetization_on_rounded)),
             if (t != null && t['status'] != 'closed' && _categories.length > 1 && widget.session.can('support.chat'))
               IconButton(tooltip: 'تحويل إلى قسم آخر', onPressed: _acting ? null : _transfer, icon: const Icon(Icons.swap_horiz_rounded)),
             if (t != null && t['status'] != 'closed' && widget.session.can('support.close'))
@@ -715,6 +729,8 @@ class _SupportTicketPageState extends State<SupportTicketPage> {
     );
   }
 
+  bool _canTopup(Map<String, dynamic> t) => t['status'] != 'closed' && '${t['userId'] ?? ''}'.isNotEmpty && widget.session.can('support.topup');
+
   Widget _chat(Map<String, dynamic> t) {
     final msgs = asMapList(t['messages']);
     final waiting = t['status'] == 'waiting';
@@ -725,6 +741,19 @@ class _SupportTicketPageState extends State<SupportTicketPage> {
     return Column(
       children: [
         if (about.isNotEmpty) ListTile(dense: true, leading: const Icon(Icons.link_rounded), title: Text(about)),
+        if (t['want'] case final Map want)
+          Card(
+            margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(children: [
+                const Icon(Icons.monetization_on_rounded, color: AdminColors.gold),
+                const SizedBox(width: 10),
+                Expanded(child: Text('يريد شحن ${want['coins']} عملة بمبلغ ${fmtNum(want['sar'])} ريال', style: const TextStyle(fontWeight: FontWeight.w800))),
+                if (_canTopup(t)) ...[const SizedBox(width: 8), FilledButton(onPressed: _acting ? null : _topup, child: const Text('شحن'))],
+              ]),
+            ),
+          ),
         if (waiting)
           Container(
             width: double.infinity,
@@ -1268,6 +1297,47 @@ class _UiTextsPageState extends State<UiTextsPage> {
           ],
         );
       },
+    );
+  }
+}
+
+class _TopupDialog extends StatefulWidget {
+  final Map<String, dynamic> want;
+  final String name;
+  const _TopupDialog({required this.want, required this.name});
+
+  @override
+  State<_TopupDialog> createState() => _TopupDialogState();
+}
+
+class _TopupDialogState extends State<_TopupDialog> {
+  late final _coins = TextEditingController(text: '${widget.want['coins'] ?? ''}');
+  final _ref = TextEditingController();
+
+  @override
+  void dispose() {
+    _coins.dispose();
+    _ref.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final n = int.tryParse(toLatinDigits(_coins.text.trim())) ?? 0;
+    final same = n == widget.want['coins'];
+    return AlertDialog(
+      title: Text(widget.name.trim().isEmpty ? 'شحن عملات' : 'شحن عملات لـ${widget.name}'),
+      scrollable: true,
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        TextField(controller: _coins, keyboardType: TextInputType.number, maxLength: 6, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'عدد العملات')),
+        TextField(controller: _ref, maxLength: 60, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'رقم عملية الدفع أو الإيصال', helperText: 'لا يُقبل الرقم نفسه مرتين')),
+        const SizedBox(height: 8),
+        Text(same ? 'تأكد أولاً من استلام ${fmtNum(widget.want['sar'])} ريال. تُضاف العملات فوراً.' : 'تأكد أولاً من استلام المبلغ. تُضاف العملات فوراً.', style: const TextStyle(color: AdminColors.muted, fontSize: 12.5)),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+        FilledButton(onPressed: n < 1 || _ref.text.trim().length < 4 ? null : () => Navigator.pop(context, {'coins': n, 'reference': _ref.text.trim()}), child: const Text('إضافة العملات')),
+      ],
     );
   }
 }

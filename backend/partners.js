@@ -492,7 +492,7 @@ function registerPartnerRoutes(app, deps) {
   /** من يتتبع الطلب: صاحبه دائماً، ومستلمه، وبائعه حتى يستلم المندوب منه. */
   const viewerOf = (r, uid) => {
     if (r.userId === uid) return 'owner';
-    if (!control.get('rides.partiesTrack') || !(r.pickupCode && r.deliveryCode)) return '';
+    if (!control.get('rides.partiesTrack')) return '';
     const h = adminApi.handover.holders(r);
     if (h.delivery === uid && ['assigned', 'onTheWay', 'delivered'].includes(r.status)) return 'recipient';
     return h.pickup === uid && ['assigned', 'onTheWay', 'delivered'].includes(r.status) ? 'seller' : '';
@@ -507,10 +507,11 @@ function registerPartnerRoutes(app, deps) {
       id: r.id,
       service,
       parcel: parcelForDriver(r, mine),
+      // رمز الخطوة القادمة فقط، فقد يكون لإحدى الخطوتين رمز دون الأخرى.
       // الطرد ونقل العفش: يلزم كود الاستلام عند الاستلام وكود التسليم عند التسليم، مع صور قبل وبعد.
-      needsCode: Boolean(r.pickupCode && r.deliveryCode),
+      needsCode: Boolean(r.status === 'onTheWay' ? r.deliveryCode : r.pickupCode || (r.status === 'pending' && r.deliveryCode)),
       // من يعطي السائق الرمز: صاحب الطلب أو البائع والمستلم إن كان لهما حساب.
-      codeWith: mine && r.pickupCode ? { pickup: codeHolder(r, 'pickup'), delivery: codeHolder(r, 'delivery') } : null,
+      codeWith: mine && (r.pickupCode || r.deliveryCode) ? { pickup: codeHolder(r, 'pickup'), delivery: codeHolder(r, 'delivery') } : null,
       needsPhotos: needsPhotos(r),
       // طلب مطعم أو متجر: يدفع المندوب قيمته للبائع عند الاستلام ويستلمها مع أجرته من العميل.
       cart: r.cartOrderId ? { sellerName: r.sellerName || '', goods: r.goodsTotal || 0, collect: Math.round(((r.goodsTotal || 0) + (Number(r.finalCost ?? r.estimatedCost) || 0)) * 100) / 100, receipt: mine ? r.receipt || null : null, receiptMode: control.get('cart.receipt'), sellerPhone: mine && r.status === 'assigned' ? (store.users[r.sellerId] || {}).phone || '' : '' } : null,
@@ -605,7 +606,7 @@ function registerPartnerRoutes(app, deps) {
     return [p, r];
   }
 
-  const needsPhotos = (r) => Boolean(r.pickupCode && r.deliveryCode) && serviceOf(r) !== 'ride' && !r.cartOrderId;
+  const needsPhotos = (r) => (r.photosOn ?? Boolean(r.pickupCode && r.deliveryCode)) && serviceOf(r) !== 'ride' && !r.cartOrderId;
   const servicesFor = (vehicle, asked) => {
     if (!vehicle) return [];
     const able = RIDE_SERVICES.filter((s) => SERVICE_VEHICLES[s].some((v) => vehicleFits(vehicle.kind, v)));
@@ -744,7 +745,8 @@ function registerPartnerRoutes(app, deps) {
     if (next === 'onTheWay' && locationMissing(p, res)) return;
     const photos = mediaList(b.photos, 6);
     const ride = serviceOf(r) === 'ride';
-    if (r.pickupCode && r.deliveryCode) {
+    const expected = next === 'onTheWay' ? r.pickupCode : r.deliveryCode;
+    if (expected) {
       // الطرد: كود الاستلام من المرسل وكود التسليم من المستلم، مع صور قبل وبعد التوصيل.
       const lockedUntil = Date.parse(r.codeLockUntil || '') || 0;
       if (lockedUntil > Date.now()) {
@@ -754,14 +756,13 @@ function registerPartnerRoutes(app, deps) {
           retryAfterSec: Math.ceil((lockedUntil - Date.now()) / 1000),
         });
       }
-      const expected = next === 'onTheWay' ? r.pickupCode : r.deliveryCode;
       const given = String(b.code || '').replace(/\D/g, '');
-      if (!expected || given !== expected) {
+      if (given !== expected) {
         r.codeAttempts = (r.codeAttempts || 0) + 1;
-        const left = Math.max(0, 5 - r.codeAttempts);
+        const left = Math.max(0, control.get('rides.codeTries') - r.codeAttempts);
         if (!left) {
           r.codeAttempts = 0;
-          r.codeLockUntil = new Date(Date.now() + 10 * 60000).toISOString();
+          r.codeLockUntil = new Date(Date.now() + control.get('rides.codeLockMin') * 60000).toISOString();
           notify({
             title: 'تنبيه أمان على طلبك ⚠️',
             body: `أدخل السائق رمزاً خاطئاً عدة مرات لطلب ${r.itemTitle || 'التوصيل'}.`,
@@ -780,12 +781,12 @@ function registerPartnerRoutes(app, deps) {
         });
       }
       r.codeAttempts = 0;
-      if (needsPhotos(r) && !photos.length) {
-        return res.status(400).json({
-          error: next === 'onTheWay' ? 'صوّر الطلبية عند الاستلام.' : 'صوّر الطلبية عند التسليم.',
-          code: 'HANDOVER_PHOTOS',
-        });
-      }
+    }
+    if (needsPhotos(r) && !photos.length) {
+      return res.status(400).json({
+        error: next === 'onTheWay' ? 'صوّر الطلبية عند الاستلام.' : 'صوّر الطلبية عند التسليم.',
+        code: 'HANDOVER_PHOTOS',
+      });
     }
     if (next === 'onTheWay') {
       const wrong = setReceipt(r, b.receipt);
@@ -804,7 +805,7 @@ function registerPartnerRoutes(app, deps) {
       // الدفع كاش من العميل للسائق، وعمولة التطبيق تُسجَّل مستحقات على السائق.
       recordCommission(store, r);
     }
-    const parcel = Boolean(r.pickupCode && r.deliveryCode) && !ride;
+    const parcel = !ride;
     delete r.late;
     adminApi.handover.announce(r);
     adminApi.cart.followCourier(r);

@@ -875,6 +875,14 @@ class HarajState extends ChangeNotifier with ListingFinder {
     notifyListeners();
   }
 
+  /// طلب شحن عبر الدعم الفني: يفتح محادثته، ويضيف المشرف العملات منها.
+  Future<void> requestSupportTopUp(int coins, {bool custom = false}) async {
+    _requireLiveSession();
+    final data = await api.post('/api/support/topup', {'coins': coins, if (custom) 'custom': true});
+    supportTicket = data['ticket'] is Map ? Map<String, dynamic>.from(data['ticket'] as Map) : null;
+    notifyListeners();
+  }
+
   Future<void> closeSupportTicket() async {
     _requireLiveSession();
     await api.post('/api/support/ticket/close', {if (supportTicket != null) 'ticketId': supportTicket!['id']});
@@ -1928,7 +1936,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
   /// طرق الدفع المفعّلة في دولته: coins وorders وrides.
   List<PaymentMethod> payMethods(String use) => [for (final m in control.paymentMethods) if (m.uses.contains(use)) m];
   bool get paypalOn => enablePayPal && payMethods('coins').any((m) => m.kind == 'paypal');
-  bool get canTopUp => paypalOn || payMethods('coins').any((m) => m.kind == 'transfer');
+  bool get canTopUp => paypalOn || payMethods('coins').any((m) => const ['transfer', 'support'].contains(m.kind));
 
   /// ما يُختار مبدئياً: النقد إن كان متاحاً.
   String firstPay(String use) => (payMethods(use).where((m) => m.kind == 'cash').firstOrNull ?? payMethods(use).firstOrNull)?.id ?? '';

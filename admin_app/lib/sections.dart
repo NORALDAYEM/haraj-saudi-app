@@ -74,8 +74,15 @@ final List<AdminNode> adminTree = [
     AdminNode('live', 'المواقع المباشرة', Icons.my_location_rounded, permission: 'users.location', page: _live),
     AdminNode('trips', 'أسعار المشاوير والعمولة', Icons.route_rounded, anyOf: ['ridePricing.edit', 'settings.edit', 'requests.manage'], page: _rides),
   ]),
+  const AdminNode('delivery', 'الخرائط وشاشات التوصيل', Icons.map_rounded, color: Color(0xFF0EA5E9), hint: 'أزرار الخريطة شكل التتبع رمز الاستلام التسليم إلغاء الكود', children: [
+    AdminNode('mapLook', 'شكل الخرائط وأزرارها', Icons.layers_rounded, hint: 'حجم لون زر الخريطة موقعي تكبير بحث', anyOf: ['appearance.listings', 'appearance.edit'], page: _mapLook),
+    AdminNode('deliveryLook', 'شكل شاشات التوصيل', Icons.delivery_dining_rounded, hint: 'التتبع طلب السيارة السائق المندوب لوحة المركبة خط المسار', anyOf: ['appearance.home', 'appearance.edit'], page: _deliveryLook),
+    AdminNode('deliveryOrder', 'ترتيب الأزرار والأجزاء وإخفاؤها', Icons.reorder_rounded, hint: 'أزرار الخريطة أجزاء التتبع بطاقة الرحلة', permission: 'layout.edit', page: _deliveryOrder),
+    AdminNode('deliveryCodes', 'رموز الاستلام والتسليم', Icons.pin_rounded, hint: 'تفعيل إلغاء الكود صور الطلبية محاولات', permission: 'settings.edit', page: _deliveryCodes),
+    AdminNode('maps', 'الخرائط والمواقع', Icons.map_rounded, anyOf: ['maps.manage', 'settings.edit'], page: _maps),
+  ]),
   const AdminNode('support', 'الدعم والبلاغات', Icons.support_agent_rounded, color: Color(0xFF06B6D4), children: [
-    AdminNode('tickets', 'الدعم الفني', Icons.headset_mic_rounded, anyOf: ['support.chat', 'support.view', 'support.close'], page: _support),
+    AdminNode('tickets', 'الدعم الفني', Icons.headset_mic_rounded, anyOf: ['support.chat', 'support.view', 'support.close', 'support.topup'], page: _support),
     AdminNode('reports', 'البلاغات والشكاوى', Icons.flag_rounded, anyOf: ['reports.manage', 'reports.view'], page: _reports),
     AdminNode('chats', 'مراقبة الدردشات', Icons.forum_rounded, permission: 'chats.monitor', page: _chats),
   ]),
@@ -116,7 +123,6 @@ final List<AdminNode> adminTree = [
     AdminNode('actions', 'من يستطيع ماذا', Icons.how_to_reg_rounded, hint: 'إيقاف إجراء الموثقون فقط نشر تعديل حذف تعليق متابعة', anyOf: kActionPermissions, page: _actions),
     AdminNode('settings', 'إعدادات التطبيق', Icons.settings_rounded, anyOf: ['settings.edit', 'limits.manage', 'app.critical'], page: _settings),
     AdminNode('permissions', 'أذونات الجهاز', Icons.admin_panel_settings_outlined, permission: 'appPermissions.manage', page: _appPerms),
-    AdminNode('maps', 'الخرائط والمواقع', Icons.map_rounded, anyOf: ['maps.manage', 'settings.edit'], page: _maps),
     AdminNode('geo', 'الدول والمدن والأحياء', Icons.public_rounded, hint: 'إضافة دولة علم مناطق', permission: 'geo.edit', page: _geo),
     AdminNode('countryRules', 'التحكم حسب الدولة', Icons.travel_explore_rounded, hint: 'حظر دولة إعلانات الدولة ثيم نغمة رسالة', anyOf: kCountryPermissions, page: _countryRules),
     AdminNode('versions', 'التثبيت والإصدارات', Icons.system_update_rounded, children: [
@@ -260,8 +266,16 @@ Widget _branding(AdminSession s) => BrandingPage(session: s);
 Widget _versions(AdminSession s) => VersionsPage(session: s);
 Widget _release(AdminSession s) => ReleaseDataPage(session: s);
 Widget _build(AdminSession s) => BuildsPage(session: s);
-Widget _studio(AdminSession s) => DesignStudioPage(key: const ValueKey('studio'), session: s, country: s.country, countryName: s.countryName, bars: false);
-Widget _bars(AdminSession s) => DesignStudioPage(key: const ValueKey('bars'), session: s, country: s.country, countryName: s.countryName, bars: true);
+Widget _studio(AdminSession s) => DesignStudioPage(key: const ValueKey('studio'), session: s, country: s.country, countryName: s.countryName, part: 'studio');
+Widget _bars(AdminSession s) => DesignStudioPage(key: const ValueKey('bars'), session: s, country: s.country, countryName: s.countryName, part: 'bars');
+Widget _mapLook(AdminSession s) => DesignStudioPage(key: const ValueKey('mapLook'), session: s, country: s.country, countryName: s.countryName, part: 'map');
+Widget _deliveryLook(AdminSession s) => DesignStudioPage(key: const ValueKey('deliveryLook'), session: s, country: s.country, countryName: s.countryName, part: 'rides');
+Widget _deliveryOrder(AdminSession s) => LayoutsPage(key: const ValueKey('deliveryOrder'), session: s, delivery: true);
+Widget _deliveryCodes(AdminSession s) => ControlCenterPage(key: const ValueKey('deliveryCodes'), session: s, sections: _codeKeys, intro: 'يسري التغيير على الطلبات الجديدة. لإلغاء رمز طلب قائم أو إصدار رمز جديد له افتحه من «الطلبات والشحن».');
+const _codeKeys = [
+  ControlSection('أين يُطلب الرمز؟', Icons.pin_rounded, {'rides.rideCodes': '', 'rides.codesParcel': '', 'rides.codesTransport': '', 'rides.codesDelivery': '', 'rides.codeSteps': ''}),
+  ControlSection('الصور والحماية', Icons.shield_rounded, {'rides.handoverPhotos': '', 'rides.codeTries': '', 'rides.codeLockMin': ''}),
+];
 Widget _content(AdminSession s) => ContentPage(session: s);
 Widget _texts(AdminSession s) => UiTextsPage(session: s);
 Widget _countryRules(AdminSession s) => CountryRulesPage(session: s);

@@ -1,15 +1,28 @@
 'use strict';
 // رموز الاستلام والتسليم: كل رمز يظهر لصاحبه فقط، والسائق لا ينتقل للخطوة التالية بدونه. ومعها تنبيه المشرفين بالتأخر.
 const { own } = require('./safe');
+const { newHandoverCode } = require('./ride_pricing');
 
 const MIN = 60000;
 const MAX_REMINDERS = 8;
 const OLD = 3 * 24 * 60 * MIN;
 
+// لكل خدمة مفتاح تشغيل رموزها.
+const CODES_ON = { ride: 'rides.rideCodes', parcel: 'rides.codesParcel', transport: 'rides.codesTransport', delivery: 'rides.codesDelivery' };
+/** رموز طلب جديد حسب إعداد خدمته: الخطوة المتوقفة بلا رمز (null). والصور الإجبارية تُثبت معه فلا يغيرها تعديل لاحق. */
+function newCodes(control, service) {
+  const steps = control.get(own(CODES_ON, service) || CODES_ON.transport) ? control.get('rides.codeSteps') : '';
+  return {
+    pickupCode: ['both', 'pickup'].includes(steps) ? newHandoverCode() : null,
+    deliveryCode: ['both', 'delivery'].includes(steps) ? newHandoverCode() : null,
+    photosOn: control.get('rides.handoverPhotos'),
+  };
+}
+
 function createHandover({ store, saveStore, control, notify, moderatorOf, hasPerm, inScope, normalizePhone, userIdForPhone, serviceOf }) {
   const iso = () => new Date().toISOString();
   const user = (id) => (id ? own(store.users, id) : null);
-  const hasCodes = (r) => Boolean(r.pickupCode && r.deliveryCode);
+  const hasCodes = (r) => Boolean(r.pickupCode || r.deliveryCode);
   const isRide = (r) => serviceOf(r) === 'ride';
 
   /** صاحب كل رمز: البائع يسلّم المشترى، والمستلم يستلم الطرد. من ليس له حساب يبقى رمزه مع صاحب الطلب. */
@@ -31,14 +44,15 @@ function createHandover({ store, saveStore, control, notify, moderatorOf, hasPer
     const h = holders(r);
     const ended = ['delivered', 'cancelled'].includes(r.status);
     return {
-      pickupCode: ended ? null : h.pickup === uid ? r.pickupCode : '',
-      deliveryCode: ended ? null : h.delivery === uid ? r.deliveryCode : '',
-      pickupWith: h.pickup === uid ? 'me' : 'other',
-      deliveryWith: h.delivery === uid ? 'me' : 'other',
+      // خطوة بلا رمز: كلا حقليها null، فلا يعرضها التطبيق.
+      pickupCode: ended || !r.pickupCode ? null : h.pickup === uid ? r.pickupCode : '',
+      deliveryCode: ended || !r.deliveryCode ? null : h.delivery === uid ? r.deliveryCode : '',
+      pickupWith: !r.pickupCode ? null : h.pickup === uid ? 'me' : 'other',
+      deliveryWith: !r.deliveryCode ? null : h.delivery === uid ? 'me' : 'other',
     };
   }
   const ownerView = (r) => {
-    const { late, ...rest } = r;
+    const { late, codesBy, ...rest } = r;
     return hasCodes(r) ? { ...rest, ...codesFor(r, r.userId) } : rest;
   };
 
@@ -47,7 +61,7 @@ function createHandover({ store, saveStore, control, notify, moderatorOf, hasPer
     if (!hasCodes(r)) return;
     const h = holders(r);
     const what = r.itemTitle || 'الطلبية';
-    if (h.pickup !== r.userId && r.status === 'assigned' && only !== 'delivery') {
+    if (r.pickupCode && h.pickup !== r.userId && r.status === 'assigned' && only !== 'delivery') {
       notify({
         title: 'مندوب في الطريق لاستلام الطلبية 📦',
         body: `${what}: رمز الاستلام ${r.pickupCode}. أعطه للمندوب عند تسليمه الطلبية فقط.`,
@@ -56,7 +70,7 @@ function createHandover({ store, saveStore, control, notify, moderatorOf, hasPer
         ref: r.id,
       });
     }
-    if (h.delivery !== r.userId && (r.status === 'onTheWay' || only === 'delivery')) {
+    if (r.deliveryCode && h.delivery !== r.userId && (r.status === 'onTheWay' || only === 'delivery')) {
       notify({
         title: 'طلبية في الطريق إليك 🚚',
         body: `${what}: رمز التسليم ${r.deliveryCode}. أعطه للمندوب بعد استلام الطلبية والتأكد منها فقط.`,
@@ -161,13 +175,13 @@ function createHandover({ store, saveStore, control, notify, moderatorOf, hasPer
   }
   setInterval(checkLate, MIN).unref();
 
-  function register(app, { requireAppKey, requireUser, requirePerm, audit, adminRequestView }) {
+  function register(app, { requireAppKey, requireUser, requirePerm, requireReauth, audit, adminRequestView }) {
     // طلبات أنا طرف فيها ولست من طلبها: بائع يسلّم، أو مستلم يستلم.
     app.get('/api/requests/incoming', requireAppKey, requireUser, (req, res) => {
       const me = req.user.userId;
       const out = [];
       for (const r of Object.values(store.shippingRequests || {})) {
-        if (r.userId === me || !hasCodes(r) || !['assigned', 'onTheWay'].includes(r.status)) continue;
+        if (r.userId === me || !['assigned', 'onTheWay'].includes(r.status)) continue;
         const h = holders(r);
         const role = r.status === 'assigned' && h.pickup === me ? 'pickup' : h.delivery === me ? 'delivery' : '';
         if (!role) continue;
@@ -180,7 +194,7 @@ function createHandover({ store, saveStore, control, notify, moderatorOf, hasPer
           service: serviceOf(r),
           itemTitle: r.itemTitle || '',
           senderName: r.userName || '',
-          code: role === 'pickup' ? r.pickupCode : r.deliveryCode,
+          code: (role === 'pickup' ? r.pickupCode : r.deliveryCode) || '',
           driverName: r.driverName || '',
           driverPhone: r.driverPhone || '',
           plate: (p.vehicle && p.vehicle.plate) || '',
@@ -195,7 +209,7 @@ function createHandover({ store, saveStore, control, notify, moderatorOf, hasPer
     app.post('/api/requests/shipping/:id/remind-code', requireAppKey, requireUser, (req, res) => {
       const r = own(store.shippingRequests, String(req.params.id).slice(0, 64));
       if (!r || r.userId !== req.user.userId) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
-      if (!hasCodes(r) || !['assigned', 'onTheWay'].includes(r.status) || holders(r).delivery === r.userId) {
+      if (!r.deliveryCode || !['assigned', 'onTheWay'].includes(r.status) || holders(r).delivery === r.userId) {
         return res.status(409).json({ error: 'لا يوجد رمز لإرساله الآن.', code: 'CONFLICT' });
       }
       if (Date.now() - (Date.parse(r.codeRemindedAt || '') || 0) < 2 * MIN) {
@@ -205,6 +219,35 @@ function createHandover({ store, saveStore, control, notify, moderatorOf, hasPer
       announce(r, 'delivery');
       saveStore(store);
       return res.json({ ok: true });
+    });
+
+    // إلغاء رموز طلب محدد حين يتعذر إدخالها، أو إصدار رموز جديدة له. الرمز نفسه لا يظهر للمشرف.
+    app.post('/api/admin/requests/:kind/:id/codes', requirePerm('requests.manage'), requireReauth, (req, res) => {
+      const r = req.params.kind === 'shipping' ? own(store.shippingRequests, String(req.params.id).slice(0, 64)) : null;
+      if (!r) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
+      const { on } = req.body || {};
+      const reason = String((req.body && req.body.reason) || '').trim().slice(0, 200);
+      if (typeof on !== 'boolean') return res.status(400).json({ error: 'اختر إلغاء الرموز أو تفعيلها.', code: 'INVALID_INPUT' });
+      if (!on && reason.length < 3) return res.status(400).json({ error: 'اكتب سبب إلغاء الرموز.', code: 'REASON_REQUIRED' });
+      if (!['pending', 'assigned', 'onTheWay'].includes(r.status) || (!on && !hasCodes(r))) {
+        return res.status(409).json({ error: 'لا يمكن تغيير رموز هذا الطلب الآن.', code: 'CONFLICT' });
+      }
+      Object.assign(r, {
+        pickupCode: on && r.status !== 'onTheWay' ? newHandoverCode() : null, deliveryCode: on ? newHandoverCode() : null,
+        codeAttempts: 0, codeLockUntil: null, codesBy: { on, by: req.admin.username, at: iso(), reason }, updatedAt: iso(),
+      });
+      const what = r.itemTitle || 'الطلب';
+      if (on) announce(r);
+      for (const audience of new Set([r.userId, r.driverId, r.sellerId].filter(Boolean))) {
+        notify({
+          title: on ? 'رموز جديدة للطلب 🔐' : 'أُلغيت رموز الطلب',
+          body: on ? `${what}: الرمز السابق لم يعد صالحاً، والجديد يظهر في صفحة الطلب.` : `${what}: ألغى الدعم رموز الاستلام والتسليم، ويكتمل الطلب بتأكيد السائق.`,
+          audience, kind: audience === r.driverId ? 'job' : 'request', ref: r.id,
+        });
+      }
+      audit(req, 'request.shipping.codes', { id: r.id, on, reason });
+      saveStore(store);
+      return res.json({ ok: true, request: adminRequestView(req.admin, r) });
     });
 
     // المشرف يستلم المتابعة فيتوقف التذكير.
@@ -223,4 +266,4 @@ function createHandover({ store, saveStore, control, notify, moderatorOf, hasPer
   return { holders, codesFor, ownerView, announce, alertReceipt, checkLate, isRide, register };
 }
 
-module.exports = { createHandover };
+module.exports = { createHandover, newCodes };

@@ -36,7 +36,7 @@ const ACTIONS = [
   ['addCv', 'actions.jobs', 'إضافة سيرة ذاتية', at('POST', re('/api/me/cvs'))],
   ['inviteCandidate', 'actions.jobs', 'دعوة المرشحين للتقديم', at('POST', re('/api/candidates/:id/invite'))],
   ['rateRide', 'actions.service', 'تقييم السائق بعد المشوار', at('POST', re('/api/requests/shipping/:id/rate'))],
-  ['askSupport', 'actions.service', 'مراسلة الدعم الفني', at('POST', re('/api/support/ticket')), 'إيقافها يقطع وصول شكاوى المسجلين إليك.'],
+  ['askSupport', 'actions.service', 'مراسلة الدعم الفني', at('POST', re('/api/support/(ticket|topup)')), 'إيقافها يقطع وصول شكاوى المسجلين إليك.'],
 ].map(([id, perm, label, match, help = '']) => ({ id, perm, label, match, help }));
 
 const WHO = [{ id: 'everyone', label: 'كل المسجلين' }, { id: 'verified', label: 'الموثقون فقط' }, { id: 'off', label: 'متوقف' }];
