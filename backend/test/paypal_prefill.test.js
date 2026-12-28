@@ -24,10 +24,10 @@ global.fetch = async (url, options) => {
   if (rejectPayer && paypal.address) return json(422, { name: 'UNPROCESSABLE_ENTITY' });
   return json(201, { id: `PRE${sent.length}`, links: [{ rel: 'payer-action', href: 'https://www.sandbox.paypal.com/checkoutnow?token=X' }] });
 };
-const { call, loginUser, store } = require('./helpers').start('prefill', {
+const { call, raw, loginUser, store } = require('./helpers').start('prefill', {
   PAYPAL_MODE: 'sandbox', PAYPAL_CLIENT_ID: 'test-client', PAYPAL_CLIENT_SECRET: 'test-secret', PUBLIC_BASE_URL: 'https://example.test',
 });
-const { payerOf, locatePayer } = require('../paypal_payer');
+const { payerOf, locatePayer, localeOf } = require('../paypal_payer');
 
 test('بيانات المشتري: الصالح منها فقط', () => {
   assert.deepEqual(payerOf({ name: 'سالم أحمد العلي', phone: '+966500000001', country: 'SA', city: 'جدة' }), {
@@ -72,6 +72,26 @@ test('صفحة الدفع تُعبأ لصاحب الجلسة وحده', async ()
   store.appConfig.paypalPrefill = false;
   assert.deepEqual(Object.keys(await order(a.userId, a.token)), ['experience_context']);
   store.appConfig.paypalPrefill = true;
+});
+
+test('دولة صفحة الدفع من رقم الجوال لا مصر', async () => {
+  assert.equal(localeOf('KW'), 'ar_KW');
+  assert.equal(localeOf('SD'), '');
+  assert.equal(localeOf(null), '');
+  const pageFor = async (phone) => {
+    const u = await loginUser(phone, 'سالم أحمد');
+    const r = await call('POST', '/api/paypal/create-order', { coins: 50, userId: u.userId }, u.token);
+    const page = await raw(`/paypal/card?token=${r.data.orderId}`);
+    return { locale: sent.at(-1).experience_context.locale, html: await page.text() };
+  };
+  const sa = await pageFor('+966558400064');
+  assert.equal(sa.locale, 'ar-SA');
+  assert.match(sa.html, /locale=ar_SA/);
+  store.appConfig.paypalPrefill = false;
+  const kw = await pageFor('+96551234567');
+  store.appConfig.paypalPrefill = true;
+  assert.equal(kw.locale, 'ar-KW');
+  assert.match(kw.html, /locale=ar_KW/);
 });
 
 test('العنوان والرمز البريدي من موقع المشتري', async () => {

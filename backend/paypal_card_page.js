@@ -23,9 +23,9 @@ function cardPageHeaders(nonce) {
   };
 }
 
-function cardPage({ order, clientId, nonce, sar }) {
+function cardPage({ order, clientId, nonce, sar, locale }) {
   const id = encodeURIComponent(order.orderId);
-  const sdk = `https://www.paypal.com/sdk/js?${new URLSearchParams({ 'client-id': clientId, currency: 'USD', intent: 'capture', components: 'buttons', 'enable-funding': 'card' })}`;
+  const sdk = `https://www.paypal.com/sdk/js?${new URLSearchParams({ 'client-id': clientId, currency: 'USD', intent: 'capture', components: 'buttons', 'enable-funding': 'card', ...(locale ? { locale } : {}) })}`;
   return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>

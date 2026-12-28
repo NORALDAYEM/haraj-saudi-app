@@ -32,6 +32,12 @@ function payerOf(user) {
   return out;
 }
 
+// الدول التي يعرض لها PayPal صفحته بالعربية (sdk-constants). العربية بلا دولة تعني عنده مصر، فلا بد من ذكرها.
+const ARABIC = new Set(['SA', 'AE', 'BH', 'DZ', 'EG', 'JO', 'KW', 'MA', 'OM', 'QA', 'TN', 'YE']);
+
+/** لغة صفحة الدفع مع دولة المشتري مثل ar_KW، أو فارغ إن كانت دولته خارج القائمة. */
+const localeOf = (country) => (ARABIC.has(String(country || '').toUpperCase()) ? `ar_${String(country).toUpperCase()}` : '');
+
 const WAIT_MS = 4000;
 const near = (a, b) => Math.abs(a.lat - b.lat) < 0.002 && Math.abs(a.lng - b.lng) < 0.002;
 const point = (l) => {
@@ -68,4 +74,4 @@ async function locatePayer(user, sent, reverse) {
   return true;
 }
 
-module.exports = { payerOf, locatePayer };
+module.exports = { payerOf, locatePayer, localeOf };
