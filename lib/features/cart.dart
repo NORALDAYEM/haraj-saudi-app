@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show listEquals;
 
+import 'pay_methods.dart';
 import '../core/api_client.dart';
 import '../core/fine_look.dart';
 import '../core/geo.dart';
@@ -44,7 +45,7 @@ class CartLine {
 
 /// طلب سلة أُرسل: يراه المشتري والمطعم.
 class CartOrder {
-  final String id, userId, userName, sellerId, sellerName, phone, mode, address, note, reason, adminNote, status, handledBy;
+  final String paymentLabel, id, userId, userName, sellerId, sellerName, phone, mode, address, note, reason, adminNote, status, handledBy;
   final List<CartLine> items;
   final double total, deliveryFee;
 
@@ -58,7 +59,8 @@ class CartOrder {
   /// مندوب التطبيق: {status, vehicleLabel, km, code, driverName, driverPhone}، أو فارغ إن كان التوصيل على البائع.
   final Map<String, dynamic> delivery;
   CartOrder._(Map<String, dynamic> j, this.items)
-      : id = '${j['id']}',
+      : paymentLabel = '${j['paymentLabel'] ?? ''}',
+        id = '${j['id']}',
         userId = '${j['userId'] ?? ''}',
         userName = '${j['userName'] ?? ''}',
         sellerId = '${j['sellerId'] ?? ''}',
@@ -213,7 +215,7 @@ class Cart extends ChangeNotifier {
     return c is Map ? (fee: (c['fee'] as num).toDouble(), vehicle: '${c['vehicleLabel'] ?? ''}', km: c['km'] as num? ?? 0) : null;
   }
 
-  Future<void> send({required bool delivery, double fee = 0, GeoPoint? location, String address = '', String note = ''}) async {
+  Future<void> send({required bool delivery, double fee = 0, GeoPoint? location, String address = '', String note = '', String payment = ''}) async {
     final d = await st.api.post('/api/requests/cart', {
       'id': _orderId ??= 'ct${DateTime.now().microsecondsSinceEpoch}${st.currentUserId.hashCode.abs() % 10000}',
       'items': _items,
@@ -222,6 +224,7 @@ class Cart extends ChangeNotifier {
       if (delivery) ...{'location': location?.toJson(), 'deliveryFee': fee},
       'address': address,
       'note': note,
+      if (payment.isNotEmpty) 'paymentMethod': payment,
     });
     if (CartOrder.fromJson(d['order']) case final o?) mine = [o, ...mine.where((x) => x.id != o.id)];
     clear();
@@ -452,6 +455,8 @@ class _CartSheetState extends State<CartSheet> {
     }
   }
 
+  late String _pay = st.firstPay('orders');
+
   Future<void> _send() async {
     if (!await ensureSignedIn(context, st) || !mounted) return;
     if (_delivery && _at == null) {
@@ -465,7 +470,7 @@ class _CartSheetState extends State<CartSheet> {
     try {
       if (_needsQuote || (_delivery && _quoteError != null)) await _quote();
       if (_delivery && _quoteError != null) throw AppValidationException(_quoteError!);
-      await st.cart.send(delivery: _delivery, fee: _courier?.fee ?? 0, location: _at, address: _address.text.trim(), note: _note.text.trim());
+      await st.cart.send(delivery: _delivery, fee: _courier?.fee ?? 0, location: _at, address: _address.text.trim(), note: _note.text.trim(), payment: _pay);
       if (mounted) Navigator.pop(context, true);
       return;
     } catch (e) {
@@ -579,7 +584,9 @@ class _CartSheetState extends State<CartSheet> {
               if (_quoting) const Padding(padding: EdgeInsetsDirectional.only(end: 8), child: SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))),
               RawText(formatSar(cart.total + fee), style: context.txTitle.copyWith(color: p.primary)),
             ]),
-            Text(fee > 0 ? 'الدفع كاش للمندوب عند الاستلام' : _delivery ? 'الدفع عند الاستلام. التوصيل من البائع نفسه وقد يضيف أجرته' : 'الدفع عند الاستلام', style: context.txSub),
+            const SizedBox(height: 8),
+            PayMethodTile(methods: st.payMethods('orders'), selected: _pay, onPick: _busy ? null : (id) => setState(() => _pay = id)),
+            Text(fee > 0 ? 'تدفع للمندوب عند الاستلام' : _delivery ? 'التوصيل من البائع نفسه وقد يضيف أجرته' : 'تدفع في المتجر عند الاستلام', style: context.txSub),
             if (_delivery && _quoteError != null && _error == null)
               InfoNote(Icons.info_outline_rounded, _quoteError!, color: p.danger, trailing: TextButton(onPressed: _quoting ? null : _quote, child: const Text('إعادة المحاولة'))),
             if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: TextStyle(color: p.danger, fontWeight: FontWeight.w700))),

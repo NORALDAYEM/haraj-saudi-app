@@ -215,7 +215,8 @@ class ShippingRequest {
   /// المسافة والسعر يحسبهما السيرفر (يُحدَّثان بعد الإرسال).
   double? distanceKm;
   double estimatedCost;
-  String paymentMethod = 'cash';
+  String paymentMethod;
+  String paymentLabel = '';
   final ShippingSchedule schedule;
   final int helpers;
   final String note;
@@ -263,6 +264,7 @@ class ShippingRequest {
     this.finalCost,
     this.adminNote = '',
     this.synced = false,
+    String payment = '',
     String service = '',
     this.parcel,
     this.pickupCode = '',
@@ -270,6 +272,7 @@ class ShippingRequest {
     List<String>? pickupPhotos,
     List<String>? deliveryPhotos,
   })  : createdAt = createdAt ?? DateTime.now(),
+        paymentMethod = payment,
         service = service.isNotEmpty ? service : (const [VehicleType.sedan, VehicleType.comfort, VehicleType.family].contains(vehicle) ? 'ride' : 'transport'),
         pickupPhotos = pickupPhotos ?? <String>[],
         deliveryPhotos = deliveryPhotos ?? <String>[];
@@ -295,6 +298,7 @@ class ShippingRequest {
     if (est != null) estimatedCost = est;
     if (km != null) distanceKm = km;
     paymentMethod = raw['paymentMethod']?.toString() ?? paymentMethod;
+    paymentLabel = raw['paymentLabel']?.toString() ?? paymentLabel;
     final pc = raw.containsKey('pickupCode') ? raw['pickupCode']?.toString() ?? '' : pickupCode;
     final dc = raw.containsKey('deliveryCode') ? raw['deliveryCode']?.toString() ?? '' : deliveryCode;
     List<String> urls(Object? v, List<String> fallback) =>
@@ -329,6 +333,7 @@ class ShippingRequest {
         'itemTitle': itemTitle,
         'vehicle': vehicle.name,
         'service': service,
+        if (paymentMethod.isNotEmpty) 'paymentMethod': paymentMethod,
         if (parcel != null) 'parcel': parcel,
         if (pickupCode.isNotEmpty) 'pickupCode': pickupCode,
         if (deliveryCode.isNotEmpty) 'deliveryCode': deliveryCode,

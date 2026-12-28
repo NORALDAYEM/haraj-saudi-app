@@ -318,7 +318,7 @@ class _ListingsMapPageState extends State<ListingsMapPage> {
             top: 12,
             start: fine('mapTopSide'),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
+              crossAxisAlignment: fineText('mapBtnSide') == 'start' ? CrossAxisAlignment.start : CrossAxisAlignment.end,
               children: [
                 if (fineOn('mapSearchShow')) ...[
                   Material(elevation: fine('mapFieldShadow'), borderRadius: BorderRadius.circular(fine('mapFieldRadius')), child: ListingSearchField(st, look: 'mapField')),
@@ -344,9 +344,7 @@ class _ListingsMapPageState extends State<ListingsMapPage> {
                   ),
                   const SizedBox(height: 8),
                 ],
-                MapButton(tooltip: 'موقعي', icon: Icons.my_location_rounded, color: p.primary, onPressed: _toMe),
-                const SizedBox(height: 8),
-                MapLayerToggle(st: st),
+                MapButtons(st: st, map: _map, onMe: _toMe),
               ],
             ),
           ),

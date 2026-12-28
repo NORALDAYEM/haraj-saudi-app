@@ -19,7 +19,7 @@ const SCOPED = new Set([
 // ما يُضبط لكل دولة وحدها. يعمل لمن حُصر بدول داخل بيئة دولة من دوله فقط، ولا يمس بقية الدول.
 const ENV = new Set([
   'features.toggle', 'actions.listings', 'actions.social', 'actions.account', 'actions.jobs', 'actions.service', 'settings.edit', 'limits.manage', 'pricing.edit', 'ridePricing.edit',
-  'auctions.tune', 'privacy.tune', 'texts.edit', 'layout.edit', 'options.edit', 'tiles.edit', 'ads.boards', 'fields.edit', 'categories.edit',
+  'auctions.tune', 'privacy.tune', 'texts.edit', 'layout.edit', 'options.edit', 'tiles.edit', 'ads.boards', 'payments.methods', 'fields.edit', 'categories.edit',
   'content.edit', 'ambience.manage', 'appPermissions.manage', 'messages.edit', 'sounds.manage', 'themes.default',
 ]);
 /** كل ما يعمل على دولة وحدها: دور «مدير دولة». */
@@ -142,6 +142,8 @@ function targetCountry(store, req) {
     }
     case 'monitor':
       return of((((store.monitor || {}).abuse || []).find((x) => x.id === id) || {}).userId);
+    case 'topups':
+      return of((own(store.topups || {}, id) || {}).userId);
     case 'payment-reviews':
       return of(((store.paymentReviews || []).find((x) => x.id === id) || {}).userId);
     case 'badges': {

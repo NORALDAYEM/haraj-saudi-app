@@ -105,6 +105,8 @@ add('features', ['maps.manage', 'settings.edit'], {}, [
 ]);
 add('pricing', 'pricing.edit', { sensitive: true }, [
   ['payments.sarPerUsd', 'number', 3.75, 'سعر الدولار بالريال', r(3, 5, 'ريال', 'يحوّل سعر الشحن بالريال إلى الدولار الذي يحصّله PayPal.', { public: true })],
+  ['payments.topupMaxOpen', 'int', 3, 'أكثر طلبات شحن بالتحويل بانتظار المراجعة للمستخدم', r(1, 50, 'طلب')],
+  ['test.coins', 'int', 500, 'رصيد كل حساب تجربة عند إنشائه', r(0, 100000, 'عملة', 'لحسابات التجربة التي تفتحها من صفحة المستخدم.')],
   ['appConfig.listingsPaid', 'bool', true, 'نشر الإعلانات بالعملات', { help: 'إيقافه يجعل النشر مجانياً.' }],
   ['pricingRules.standardAdCostCoins', 'int', 15, 'سعر الإعلان العادي', coins()],
   ['pricingRules.featuredAdCostCoins', 'int', 40, 'سعر الإعلان المميز', coins()],
@@ -597,7 +599,7 @@ Object.assign(OPTION_LISTS, {
 const COUNTRY_GROUPS = new Set(['features', 'actions', 'pricing', 'listings', 'auctions', 'stores', 'jobs', 'rides', 'social', 'privacy', 'support', 'uploads', 'client', 'share']);
 const COMMON_KEYS = new Set([
   ...['enableAuctions', 'enableRentals', 'enableJobs', 'enableCandidates', 'enableShipping', 'enableRides', 'enableParcels', 'enableCosmeticStore', 'enableIdStore', 'enableComments', 'paypalCardFirst', 'paypalPrefill', 'mapsUseGoogle', 'mapsProvider'].map((k) => `appConfig.${k}`),
-  'countries.onlyListed', 'payments.sarPerUsd', 'pricingRules.coinPriceHalalas', 'pricingRules.customMinCoins', 'pricingRules.customMaxCoins',
+  'countries.onlyListed', 'payments.sarPerUsd', 'test.coins', 'pricingRules.coinPriceHalalas', 'pricingRules.customMinCoins', 'pricingRules.customMaxCoins',
   'wallet.refundAcceptFee', 'wallet.duplicateSeconds', 'chat.maxMessages', 'chat.autoDeleteDays', 'support.guestPerHour', 'presence.onlineSec',
   'store.maxScreens', 'store.screenCodeMin', 'store.screenDays',
 ]);

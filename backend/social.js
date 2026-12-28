@@ -14,7 +14,7 @@ const { str, httpsUrl, phoneFor } = require('./admin');
 const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024;
 
 function registerSocialRoutes(app, deps) {
-  const { store, saveStore, requireAppKey, adminApi, storage, isVerified, badges, extras, ids, control, mediaLinks } = deps;
+  const { store, saveStore, requireAppKey, adminApi, storage, isVerified, badges, extras, ids, control, mediaLinks, isReceipt } = deps;
   const maxUploads = () => control.get('uploads.filesPerDay');
   const { requireUser, optionalUser, notify, adminWithPerm, resolveAdmin, spend, ledgerFor, requirePerm, audit, inScope } = adminApi;
 
@@ -512,7 +512,7 @@ function registerSocialRoutes(app, deps) {
     const viewer = optionalUser(req);
     const viewerId = viewer ? viewer.userId : null;
     const uid = str(req.params.id, 64);
-    if (viewerId && isBlocked(store, viewerId, uid)) {
+    if (isBlocked(store, viewerId, uid)) {
       const blockedMe = Array.isArray((store.blocks || {})[uid]) && store.blocks[uid].includes(viewerId);
       const iBlocked = Array.isArray((store.blocks || {})[viewerId]) && store.blocks[viewerId].includes(uid);
       // من حظره الطرف الآخر لا يرى ملفه أبداً. ومن حظر غيره يرى اسمه فقط مع زر إلغاء الحظر.
@@ -782,6 +782,12 @@ function registerSocialRoutes(app, deps) {
     });
   }
 
+  /** إيصال تحويل يراه من يراجع المدفوعات في نطاقه. */
+  const seesReceipt = (req, ownerId) => isReceipt(String(req.params.id)) && ['payments.view', 'payments.resolve'].some((p) => {
+    const a = adminWithPerm(req, p);
+    return a && inScope(a, ownerId);
+  });
+
   /// يقدّم الصور والفيديو مع دعم Range لتشغيل الفيديو بسلاسة.
   async function serveMedia(req, res, next) {
     try {
@@ -793,7 +799,7 @@ function registerSocialRoutes(app, deps) {
         if (!(viewer && viewer.userId === ownerId) && !['kyc.documents', 'partners.documents'].some((p) => {
           const a = adminWithPerm(req, p);
           return a && inScope(a, ownerId);
-        })) {
+        }) && !(seesReceipt(req, ownerId))) {
           return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
         }
         res.set('Cache-Control', 'private, no-store');

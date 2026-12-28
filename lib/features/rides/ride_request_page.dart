@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../pay_methods.dart';
 import '../../core/ui_text.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geocoding/geocoding.dart' as geocoding;
@@ -39,7 +40,7 @@ Future<void> showRideChooser(BuildContext context, HarajState st) async {
           context,
           builder: (ctx) => SheetBody(
             title: st.tx('nav.deliver', 'توصيل'),
-            subtitle: 'السعر بالكيلو تلقائياً • يصل الطلب لأقرب سائق • الدفع كاش',
+            subtitle: 'السعر بالكيلو تلقائياً • يصل الطلب لأقرب سائق',
             children: [
               for (final s in services)
                 Card(
@@ -256,11 +257,7 @@ class _MapPointPickerPageState extends State<MapPointPickerPage> {
                         ),
                 ),
                 const SizedBox(width: 8),
-                Column(mainAxisSize: MainAxisSize.min, children: [
-                  MapButton(tooltip: 'موقعي الحالي', onPressed: _myLocation, icon: Icons.my_location_rounded, color: p.primary),
-                  const SizedBox(height: 8),
-                  MapLayerToggle(st: widget.st),
-                ]),
+                MapButtons(st: widget.st, map: _map, onMe: _myLocation),
               ],
             ),
           ),
@@ -378,6 +375,8 @@ class _RideRequestPageState extends State<RideRequestPage> {
     }
   }
 
+  late String _pay = st.firstPay('rides');
+
   Future<void> _submit() async {
     if (_busy) return;
     if (!await ensureSignedIn(context, st) || !mounted) return;
@@ -402,13 +401,14 @@ class _RideRequestPageState extends State<RideRequestPage> {
         helpers: _helpers,
         note: _note.text,
         service: _service,
+        payment: _pay,
         push: false,
       ),
     );
     if (!mounted) return;
     setState(() => _busy = false);
     if (!ok) return;
-    showAppSnack(context, 'أُرسل طلبك لأقرب سائق • السعر ${formatSar(req.estimatedCost)} كاش');
+    showAppSnack(context, 'أُرسل طلبك لأقرب سائق • السعر ${formatSar(req.estimatedCost)}');
     Navigator.pushReplacement(context, stateRoute(st, () => TrackShipmentPage(st, requestId: req.id, title: req.itemTitle)));
   }
 
@@ -471,7 +471,7 @@ class _RideRequestPageState extends State<RideRequestPage> {
           ),
           Text('قد يعدّل السائق السعر بين ${sarText(q['minPrice'])} و${sarText(q['maxPrice'])} بموافقتك', style: context.txSub),
           const SizedBox(height: 8),
-          TagChip('الدفع كاش عند الاستلام', icon: Icons.payments_rounded, color: p.success),
+          PayMethodTile(methods: st.payMethods('rides'), selected: _pay, onPick: (id) => setState(() => _pay = id)),
         ],
       ),
     );

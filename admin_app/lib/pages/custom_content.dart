@@ -9,6 +9,7 @@ import 'ad_boards.dart';
 import 'color_picker.dart';
 import 'settings.dart' show categoryIconNames;
 import 'storage.dart';
+import 'pay_methods.dart';
 import 'section_rules.dart';
 
 /// ما تنشئه الإدارة من الصفر: خانات نموذج الإعلان (`listingFields`) والمربعات بوجهاتها (`tiles`) والأقسام الرئيسية (`mainSections`).
@@ -33,6 +34,7 @@ class _CustomContentPageState extends State<CustomContentPage> {
   bool get _tiles => widget.id == 'tiles';
   bool get _mains => widget.id == 'mainSections';
   bool get _boards => widget.id == 'boards';
+  bool get _pays => widget.id == 'paymentMethods';
   bool get _shown => _tiles || _mains || _boards;
 
   /// مكان آخر لوحة عُدّلت، فتعرضه المعاينة.
@@ -176,7 +178,9 @@ class _CustomContentPageState extends State<CustomContentPage> {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (ctx) => _boards
+      builder: (ctx) => _pays
+          ? PayMethodForm(session: widget.session, item: item, kinds: _names('kinds'), uses: _names('uses'))
+          : _boards
           ? AdBoardForm(session: widget.session, item: item, names: _names, categories: _categories)
           : _mains
           ? _MainForm(ops: asMap(_data!['ops']), isNew: item == null, session: widget.session, item: item ?? template, others: [for (final i in _items) if (i['id'] != item?['id']) i], subs: _subs, styles: _names('styles'), modes: _names('modes'), video: _names('video'), layouts: _names('layouts'), names: _names, access: _access)
@@ -187,7 +191,7 @@ class _CustomContentPageState extends State<CustomContentPage> {
     if (r == null || !mounted) return;
     if (_boards) _place = '${r['place']}';
     if (_items.any((i) => i['id'] != item?['id'] && !_tiles && !_boards && normalizeArabic('${i['label']}') == normalizeArabic('${r['label']}'))) {
-      return showMsg(context, _mains ? 'يوجد قسم رئيسي بهذا الاسم' : 'توجد خانة بهذا الاسم', error: true);
+      return showMsg(context, _pays ? 'توجد طريقة دفع بهذا الاسم' : _mains ? 'يوجد قسم رئيسي بهذا الاسم' : 'توجد خانة بهذا الاسم', error: true);
     }
     _change((l) {
       if (item == null) {
@@ -200,7 +204,7 @@ class _CustomContentPageState extends State<CustomContentPage> {
 
   Future<void> _remove(Map<String, dynamic> it) async {
     if (!'${it['id']}'.startsWith('new-') &&
-        !await confirm(context, 'حذف «${it['label']}»', _boards ? 'تختفي اللوحة وإعلاناتها من التطبيق بعد الحفظ.' : _mains ? 'أقسامه الفرعية وإعلاناتها تبقى وتظهر في أول قسم إعلانات.' : _tiles ? 'يختفي المربع من التطبيق بعد الحفظ.' : 'تختفي الخانة وقيمها من كل الإعلانات بعد الحفظ. لإخفائها مؤقتاً أوقفها بدل الحذف.', ok: 'حذف', danger: true)) {
+        !await confirm(context, 'حذف «${it['label']}»', _pays ? 'تختفي من التطبيق بعد الحفظ. الطلبات السابقة تحتفظ باسمها.' : _boards ? 'تختفي اللوحة وإعلاناتها من التطبيق بعد الحفظ.' : _mains ? 'أقسامه الفرعية وإعلاناتها تبقى وتظهر في أول قسم إعلانات.' : _tiles ? 'يختفي المربع من التطبيق بعد الحفظ.' : 'تختفي الخانة وقيمها من كل الإعلانات بعد الحفظ. لإخفائها مؤقتاً أوقفها بدل الحذف.', ok: 'حذف', danger: true)) {
       return;
     }
     if (mounted) _change((l) => l.removeWhere((x) => x['id'] == it['id']));
@@ -216,6 +220,7 @@ class _CustomContentPageState extends State<CustomContentPage> {
   }
 
   String _details(Map<String, dynamic> it) {
+    if (_pays) return '${_names('kinds')[it['kind']] ?? ''}\n${[for (final u in it['uses'] as List? ?? const []) _names('uses')[u] ?? '$u'].join('، ')}';
     if (_boards) {
       final to = DateTime.tryParse('${it['to'] ?? ''}');
       return [
@@ -278,7 +283,9 @@ class _CustomContentPageState extends State<CustomContentPage> {
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
           child: Text(
-            _boards
+            _pays
+                ? 'ما يظهر للمستخدم عند الدفع في هذه الدولة. اختر الدولة من أعلى الصفحة لتخصيص طرقها، وأوقف أي طريقة لإخفائها.'
+                : _boards
                 ? 'لوحات بحجم وشكل ومكان تختاره، وكل لوحة تعرض صوراً أو فيديو أو كتابة تتقلب. البنر الرئيسي أعلى الصفحة من «البنرات وبيانات التواصل».'
                 : _mains
                 ? 'كل قسم رئيسي يجمع أقساماً فرعية تظهر تحته، وزر الوسط في الشريط السفلي يأخذ اسمه ورمزه. اسحب للترتيب. قسم سوق لم تضعه في أي رئيسي يظهر في أول قسم إعلانات.'
@@ -302,13 +309,13 @@ class _CustomContentPageState extends State<CustomContentPage> {
                 buildDefaultDragHandles: false,
                 itemCount: items.length,
                 onReorder: (a, b) => _change((l) => l.insert(b > a ? b - 1 : b, l.removeAt(a))),
-                header: items.isEmpty ? Padding(padding: const EdgeInsets.symmetric(vertical: 30), child: Text(_boards ? 'لا توجد لوحات بعد' : _mains ? 'لا توجد أقسام رئيسية' : _tiles ? 'لا توجد مربعات مضافة بعد' : 'لا توجد خانات مضافة بعد', textAlign: TextAlign.center, style: const TextStyle(color: AdminColors.muted))) : null,
+                header: items.isEmpty ? Padding(padding: const EdgeInsets.symmetric(vertical: 30), child: Text(_pays ? 'لا توجد طرق دفع' : _boards ? 'لا توجد لوحات بعد' : _mains ? 'لا توجد أقسام رئيسية' : _tiles ? 'لا توجد مربعات مضافة بعد' : 'لا توجد خانات مضافة بعد', textAlign: TextAlign.center, style: const TextStyle(color: AdminColors.muted))) : null,
                 footer: Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: FilledButton.icon(
                     onPressed: items.length >= max ? null : () => _mains ? _addMain() : _edit(),
                     icon: const Icon(Icons.add_rounded),
-                    label: Text(_boards ? 'إضافة لوحة' : _mains ? 'إضافة قسم رئيسي' : _tiles ? 'إضافة مربع' : 'إضافة خانة'),
+                    label: Text(_pays ? 'إضافة طريقة دفع' : _boards ? 'إضافة لوحة' : _mains ? 'إضافة قسم رئيسي' : _tiles ? 'إضافة مربع' : 'إضافة خانة'),
                   ),
                 ),
                 itemBuilder: (_, i) => _row(items[i], i),
@@ -591,6 +598,8 @@ class _MainFormState extends State<_MainForm> {
   late Map<String, dynamic> _access = asMap(widget.item?['access']);
   late final Map<String, dynamic> _subsAccess = {...asMap(widget.item?['subs'])};
   late final Set<String> _hideParts = {for (final x in widget.item?['hideParts'] as List? ?? const []) '$x'};
+  late Map<String, dynamic> _look = asMap(widget.item?['look']), _subLook = asMap(widget.item?['subLook']);
+  late final Map<String, dynamic> _subLooks = {...asMap(widget.item?['subLooks'])};
   late String _sort = '${widget.item?['sort'] ?? 'newest'}';
   late String _subStyle = '${widget.item?['subStyle'] ?? ''}';
   late final List<String> _fields = () {
@@ -630,6 +639,9 @@ class _MainFormState extends State<_MainForm> {
       'buttonSize': _buttonSize,
       'newItems': [for (final n in _fresh) if (_items.contains(n['id'])) n],
       'access': _access.isEmpty ? null : _access,
+      'look': _look,
+      'subLook': _subLook,
+      'subLooks': {for (final e in _subLooks.entries) if (_items.contains(e.key)) e.key: e.value},
       'subs': {for (final e in _subsAccess.entries) if (_items.contains(e.key)) e.key: e.value},
       if (_kind == 'market') ...{'layout': _layout, 'columns': _columns, 'stores': _stores, 'allLabel': _allLabel.text.trim(), 'hideParts': [..._hideParts], 'sort': _sort, 'subStyle': _subStyle},
       if (_kind == 'market') 'publish': {..._publish, if (_store) ...{'auction': false, 'who': 'business'}, 'fields': _ownOrder ? [..._fields] : <String>[], for (final e in _publishTexts.entries) e.key: e.value.text.trim()},
@@ -824,6 +836,18 @@ class _MainFormState extends State<_MainForm> {
         },
       );
 
+  Widget _lookTile(String title, Map<String, dynamic> look, ValueChanged<Map<String, dynamic>> onDone) => ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.palette_rounded),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+        subtitle: Text(look.isEmpty ? 'كما في الاستوديو' : 'مظهر خاص بهذا القسم'),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () async {
+          final r = await editLook(context, title: title, look: look);
+          if (r != null && mounted) setState(() => onDone(r));
+        },
+      );
+
   Widget _subRow(String id, int i, String name) => OrderRow(
         key: ValueKey('sub-$id'),
         title: name,
@@ -831,6 +855,14 @@ class _MainFormState extends State<_MainForm> {
         up: i > 0 ? () => _swap(_items, i, i - 1) : null,
         down: i < _items.length - 1 ? () => _swap(_items, i, i + 1) : null,
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          IconButton(
+            tooltip: 'مظهر $name',
+            icon: Icon(Icons.palette_rounded, color: _subLooks[id] == null ? AdminColors.muted : AdminColors.gold),
+            onPressed: () async {
+              final r = await editLook(context, title: 'مظهر «$name»', look: _subLooks[id]);
+              if (r != null && mounted) setState(() => r.isEmpty ? _subLooks.remove(id) : _subLooks[id] = r);
+            },
+          ),
           IconButton(
             tooltip: 'من يرى $name',
             icon: Icon(_subsAccess[id] == null ? Icons.visibility_rounded : Icons.lock_person_rounded, color: AdminColors.primary),
@@ -852,6 +884,8 @@ class _MainFormState extends State<_MainForm> {
       TextField(controller: _label, maxLength: 20, decoration: const InputDecoration(labelText: 'اسم القسم الرئيسي', hintText: 'مثال: عقارات')),
       _dropdown('طريقة عمل القسم', {for (final e in widget.ops.entries) e.key: '${asMap(e.value)['label']}'}, _op, _setOp, helper: '${asMap(widget.ops[_op])['hint'] ?? ''}'),
       _accessTile(),
+      _lookTile('مظهر القسم الرئيسي', _look, (r) => _look = r),
+      _lookTile('مظهر شريط أقسامه الفرعية', _subLook, (r) => _subLook = r),
       const Text('الأقسام الفرعية بترتيب ظهورها', style: TextStyle(fontWeight: FontWeight.w700)),
       if (_items.isNotEmpty) Column(children: [for (final (i, id) in _items.indexed) _subRow(id, i, subs[id] ?? id)]),
       Wrap(spacing: 6, runSpacing: 6, children: [

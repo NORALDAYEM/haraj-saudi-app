@@ -2,6 +2,7 @@
 // تعريف الجداول المترابطة: كل جدول أعمدته وروابطه وكيف تُقرأ سجلاته من بيانات التطبيق.
 // أعمدة الأسرار (كلمات المرور، رموز الاستلام، بصمة الهوية) لا تدخل أي جدول.
 const { SECTION_OPS } = require('./section_ops');
+const { DEFAULT_METHODS } = require('./payment_methods');
 const { LANDMARKS, imageOf } = require('./ad_boards');
 const crypto = require('crypto');
 const walletLib = require('./wallet');
@@ -69,11 +70,13 @@ table('users', 'accounts', 'المستخدمون', 'users.view', 'keep', [
   ['name', 'text', 'الاسم'], ['phone', 'text', 'الجوال', { mask: true, unique: true }], country('country'), ['city', 'text', 'المدينة'], city, ['gender', 'text', 'الجنس'],
   ['public_id', 'text', 'الرقم الظاهر', { unique: true }], ['premium_id', 'text', 'الرقم المميز', { unique: true }], ['verified_at', 'time', 'توثيق الجوال'], ['banned', 'bool', 'محظور'], ['banned_reason', 'text', 'سبب الحظر'],
   ['is_moderator', 'bool', 'مشرف'], ['created_at', 'time', 'التسجيل'], ['last_login_at', 'time', 'آخر دخول'], ['last_seen_at', 'time', 'آخر ظهور'], ['must_change_password', 'bool', 'كلمة مرور مؤقتة'],
+  ['is_tester', 'bool', 'مختبِر'], user('test_of', 'حساب تجربة تابع لـ', { soft: true }), ['test_role', 'text', 'دور التجربة'],
 ], (s) => {
   const cityId = cityFinder(s);
   return entries(s.users).map(([id, u]) => ({
   id, name: u.name, phone: u.phone, country: up(u.country || 'SA'), city: u.city, city_id: cityId(u.country, u.city), gender: u.gender, public_id: u.publicId, premium_id: (u.premiumId || {}).id, verified_at: u.verifiedAt,
   banned: u.banned === true, banned_reason: u.bannedReason, is_moderator: Boolean(u.moderator && u.moderator.active), created_at: u.createdAt, last_login_at: u.lastLoginAt, last_seen_at: u.lastSeenAt, must_change_password: u.mustChangePassword === true,
+  is_tester: u.tester === true, test_of: (u.test || {}).owner || null, test_role: (u.test || {}).role || null,
   }));
 });
 table('user_restrictions', 'accounts', 'قيود المستخدمين', 'users.view', 'sync', [user('user_id', 'المستخدم'), ['action', 'text', 'الإجراء الممنوع', { fk: 'user_actions', soft: true }], ['reason', 'text', 'السبب'], ['until', 'time', 'حتى']],
@@ -167,6 +170,20 @@ table('wallet_entries', 'money', 'حركات العملات', 'payments.view', '
     };
   });
 }));
+// قائمة كل دولة خصّصتها، والقائمة العامة لمن لم يخصص. الربط يأخذ سجل دولة صاحب الطلب إن وُجد.
+const payLayers = (s) => {
+  const list = layersOf(s, 'paymentMethods');
+  return list.some((m) => !m.cc) ? list : [...DEFAULT_METHODS.map((x, i) => ({ cc: '', x, i, key: x.id })), ...list];
+};
+function payId(s, uid, id) {
+  if (!id) return null;
+  const key = `${((s.users || {})[uid] || {}).country || 'SA'}:${id}`;
+  return payLayers(s).some((m) => m.key === key) ? key : id;
+}
+table('payment_methods', 'money', 'طرق الدفع', 'payments.view', 'sync', [['label', 'text', 'الاسم'], country('country_id', 'الدولة (فارغة = كل الدول)'), ['kind', 'text', 'النوع'], ['for_coins', 'bool', 'شحن العملات'], ['for_orders', 'bool', 'طلبات المتاجر'], ['for_rides', 'bool', 'المشاوير'], ['currency', 'text', 'العملة'], ['rate', 'num', 'سعر الصرف مقابل الريال'], ['active', 'bool', 'مفعّلة'], ['position', 'int', 'الترتيب']],
+  (s) => payLayers(s).map(({ cc, x, i, key }) => ({ id: key, label: x.label, country_id: cc || null, kind: x.kind, for_coins: x.uses.includes('coins'), for_orders: x.uses.includes('orders'), for_rides: x.uses.includes('rides'), currency: x.currency, rate: x.rate, active: x.active !== false, position: i })));
+table('topups', 'money', 'طلبات الشحن بالتحويل', 'payments.view', 'keep', [user('user_id', 'المستخدم'), country('country_id'), ['method_id', 'text', 'طريقة الدفع', { fk: 'payment_methods', soft: true }], ['wallet_entry_id', 'text', 'قيد المحفظة', { fk: 'wallet_entries', soft: true }], ['method', 'text', 'الاسم وقت الطلب'], ['coins', 'int', 'العملات'], ['price_sar', 'num', 'السعر بالريال'], ['amount', 'num', 'المبلغ المحوّل'], ['currency', 'text', 'العملة'], ['reference', 'text', 'رقم العملية'], ['status', 'text', 'الحالة'], ['note', 'text', 'الملاحظة'], admin('decided_by', 'راجعه'), ['at', 'time', 'الطلب'], ['decided_at', 'time', 'المراجعة']],
+  (s) => entries(s.topups).map(([id, t]) => ({ id, user_id: t.userId, country_id: up(t.country || 'SA'), method_id: payId(s, t.userId, t.methodId), wallet_entry_id: (arr(s.grants).find((g) => g.key === `topup:${id}`) || {}).id || null, method: t.methodLabel, coins: t.coins, price_sar: t.sar, amount: t.amount, currency: t.currency, reference: t.reference, status: t.status, note: t.note, decided_by: low(t.decidedBy), at: t.at, decided_at: t.decidedAt })));
 table('payment_reviews', 'money', 'مدفوعات تحتاج مراجعة', 'payments.view', 'keep', [user('user_id', 'المستخدم', { soft: true }), ['payment_id', 'text', 'الدفعة', { fk: 'payments', soft: true }], ['coins', 'int', 'العملات'], ['amount', 'num', 'المبلغ'], ['status', 'text', 'الحالة'], ['reason', 'text', 'السبب'], admin('resolved_by', 'أغلقها'), ['at', 'time', 'الوقت'], ['resolved_at', 'time', 'الإغلاق']],
   (s) => arr(s.paymentReviews).map((p) => ({ id: p.id, user_id: p.userId, payment_id: p.orderId, coins: p.coins, amount: p.amount, status: p.status, reason: p.reason, resolved_by: low(p.resolvedBy), at: p.at, resolved_at: p.resolvedAt })));
 table('store_items', 'money', 'قطع متجر الزينة', 'payments.view', 'sync', [['name', 'text', 'الاسم'], ['type', 'text', 'النوع'], ['price', 'int', 'السعر'], ['duration_days', 'int', 'المدة بالأيام'], ['active', 'bool', 'معروضة']],
@@ -243,11 +260,11 @@ table('job_invites', 'jobs', 'دعوات التوظيف', 'jobs.manage', 'sync',
 // ───── الطلبات والمشاوير ─────
 table('shipping_requests', 'rides', 'الشحن والمشاوير', 'requests.view', 'sync', [
   user('user_id', 'صاحب الطلب'), user('driver_id', 'السائق'), listing('listing_id', { soft: true }), ['title', 'text', 'الطلب'], ['service', 'text', 'الخدمة'], ['section_id', 'text', 'القسم الرئيسي', { fk: 'main_sections', soft: true }], ['section_version_id', 'text', 'نسخة القسم', { fk: 'section_versions', soft: true }], ['cart_order_id', 'text', 'طلب السلة', { fk: 'cart_orders', soft: true }], ['goods_total', 'num', 'قيمة الطلب'], ['paid_amount', 'num', 'مبلغ الفاتورة'], ['receipt_at', 'time', 'وقت الفاتورة'], option('parcel_category_id', 'فئة الطرد'), option('parcel_size_id', 'حجم الطرد'), vehicle, ['pickup', 'text', 'من'], ['dropoff', 'text', 'إلى'], ['status', 'text', 'الحالة'], ['distance_km', 'num', 'المسافة كم'],
-  ['estimated_cost', 'num', 'التقدير'], ['final_cost', 'num', 'التكلفة'], ['commission', 'num', 'عمولة التطبيق'], ['payment_method', 'text', 'الدفع'], ['rating', 'int', 'التقييم'], ['cancel_reason', 'text', 'سبب الإلغاء'],
+  ['estimated_cost', 'num', 'التقدير'], ['final_cost', 'num', 'التكلفة'], ['commission', 'num', 'عمولة التطبيق'], ['payment_method', 'text', 'الدفع'], ['payment_method_id', 'text', 'سجل طريقة الدفع', { fk: 'payment_methods', soft: true }], ['rating', 'int', 'التقييم'], ['cancel_reason', 'text', 'سبب الإلغاء'],
   ['created_at', 'time', 'الإنشاء'], ['assigned_at', 'time', 'التعيين'], ['picked_up_at', 'time', 'الاستلام'], ['delivered_at', 'time', 'التسليم'],
 ], (s) => entries(s.shippingRequests).map(([id, r]) => ({
   id, user_id: r.userId, driver_id: r.driverId, listing_id: r.listingId, title: r.itemTitle, service: r.service, section_id: r.sectionId || null, section_version_id: r.sectionVersion || null, cart_order_id: r.cartOrderId, goods_total: r.goodsTotal, paid_amount: (r.receipt || {}).amount, receipt_at: (r.receipt || {}).at, parcel_category_id: oid('parcel.categories', (r.parcel || {}).category), parcel_size_id: oid('parcel.sizes', (r.parcel || {}).size), vehicle: r.vehicle, pickup: r.pickupLabel, dropoff: r.dropoffLabel, status: r.status, distance_km: r.distanceKm, estimated_cost: r.estimatedCost, final_cost: r.finalCost,
-  commission: r.commission, payment_method: r.paymentMethod, rating: (r.rating || {}).stars, cancel_reason: r.cancelReason, created_at: r.createdAt, assigned_at: r.assignedAt, picked_up_at: r.pickedUpAt, delivered_at: r.deliveredAt,
+  commission: r.commission, payment_method: r.paymentLabel || r.paymentMethod, payment_method_id: payId(s, r.userId, r.paymentMethod), rating: (r.rating || {}).stars, cancel_reason: r.cancelReason, created_at: r.createdAt, assigned_at: r.assignedAt, picked_up_at: r.pickedUpAt, delivered_at: r.deliveredAt,
 })));
 table('shipping_offers', 'rides', 'عروض السائقين', 'requests.view', 'sync', [['shipping_id', 'text', 'الطلب', { fk: 'shipping_requests' }], user('driver_id', 'السائق'), vehicle, ['price', 'num', 'السعر'], ['at', 'time', 'الوقت']],
   (s) => entries(s.shippingRequests).flatMap(([id, r]) => arr(r.offers).map((o) => ({ id: `${id}:${o.driverId}`, shipping_id: id, driver_id: o.driverId, vehicle: o.vehicle, price: o.price, at: o.at }))));
@@ -255,8 +272,8 @@ table('purchase_requests', 'rides', 'طلبات الشراء', 'requests.view', 
   (s) => entries(s.purchaseRequests).map(([id, r]) => ({ id, user_id: r.userId, listing_id: r.listingId, title: r.itemTitle || r.listingTitle, status: r.status, created_at: r.createdAt, updated_at: r.updatedAt })));
 
 const orderLine = (id, i) => [`${id}:${i.listingId}`, ...arr(i.options).map((x) => x.id).sort()].join('+');
-table('cart_orders', 'rides', 'طلبات السلة', 'requests.view', 'sync', [['section_id', 'text', 'القسم الرئيسي', { fk: 'main_sections', soft: true }], ['section_version_id', 'text', 'نسخة القسم', { fk: 'section_versions', soft: true }], user('user_id', 'المشتري'), user('seller_id', 'المطعم أو المتجر'), ['no', 'int', 'رقم الطلب في المتجر'], ['total', 'num', 'المجموع'], ['ready_at', 'time', 'يجهز'], user('handled_by', 'الموظف الذي عالجه', { soft: true }), ['screen_id', 'text', 'شاشة الطلبات التي عالجته', { fk: 'order_screens', soft: true }], ['reason', 'text', 'سبب الاعتذار'], ['delivery_fee', 'num', 'أجرة التوصيل'], ['mode', 'text', 'الاستلام'], ['status', 'text', 'الحالة'], ['created_at', 'time', 'الإنشاء'], ['updated_at', 'time', 'التعديل']],
-  (s) => entries(s.cartOrders).map(([id, o]) => ({ id, section_id: o.sectionId || null, section_version_id: o.sectionVersion || null, user_id: o.userId, seller_id: o.sellerId, no: o.no ?? null, total: o.total, ready_at: o.readyAt, handled_by: (o.handledBy || {}).userId || null, screen_id: (o.handledBy || {}).screen || null, reason: o.reason || null, delivery_fee: o.deliveryFee, mode: o.mode, status: o.status, created_at: o.createdAt, updated_at: o.updatedAt })));
+table('cart_orders', 'rides', 'طلبات السلة', 'requests.view', 'sync', [['section_id', 'text', 'القسم الرئيسي', { fk: 'main_sections', soft: true }], ['section_version_id', 'text', 'نسخة القسم', { fk: 'section_versions', soft: true }], user('user_id', 'المشتري'), user('seller_id', 'المطعم أو المتجر'), ['no', 'int', 'رقم الطلب في المتجر'], ['total', 'num', 'المجموع'], ['ready_at', 'time', 'يجهز'], user('handled_by', 'الموظف الذي عالجه', { soft: true }), ['screen_id', 'text', 'شاشة الطلبات التي عالجته', { fk: 'order_screens', soft: true }], ['reason', 'text', 'سبب الاعتذار'], ['payment_method_id', 'text', 'طريقة الدفع', { fk: 'payment_methods', soft: true }], ['delivery_fee', 'num', 'أجرة التوصيل'], ['mode', 'text', 'الاستلام'], ['status', 'text', 'الحالة'], ['created_at', 'time', 'الإنشاء'], ['updated_at', 'time', 'التعديل']],
+  (s) => entries(s.cartOrders).map(([id, o]) => ({ id, section_id: o.sectionId || null, section_version_id: o.sectionVersion || null, user_id: o.userId, seller_id: o.sellerId, no: o.no ?? null, total: o.total, ready_at: o.readyAt, handled_by: (o.handledBy || {}).userId || null, screen_id: (o.handledBy || {}).screen || null, reason: o.reason || null, payment_method_id: payId(s, o.userId, o.paymentMethod), delivery_fee: o.deliveryFee, mode: o.mode, status: o.status, created_at: o.createdAt, updated_at: o.updatedAt })));
 table('cart_order_items', 'rides', 'أصناف طلبات السلة', 'requests.view', 'sync', [['order_id', 'text', 'الطلب', { fk: 'cart_orders' }], listing('listing_id', { soft: true }), ['title', 'text', 'الصنف'], ['price', 'num', 'السعر'], ['qty', 'int', 'الكمية']],
   (s) => entries(s.cartOrders).flatMap(([id, o]) => arr(o.items).map((i) => ({ id: orderLine(id, i), order_id: id, listing_id: i.listingId, title: i.title, price: i.price, qty: i.qty }))));
 table('cart_item_options', 'rides', 'إضافات أصناف السلة', 'requests.view', 'sync', [['item_id', 'text', 'الصنف في الطلب', { fk: 'cart_order_items' }], ['option_id', 'text', 'الإضافة', { fk: 'menu_options', soft: true }], ['name', 'text', 'الاسم'], ['price', 'num', 'السعر']],
@@ -390,6 +407,10 @@ table('section_versions', 'market', 'نسخ الأقسام', 'categories.edit', 
 const sectionLayers = (s) => layersOf(s, 'mainSections').map(({ cc, x, i, key }) => ({ cc, x, i, id: key, version: vals(s.sectionVersions).filter((v) => v.sectionId === x.id && v.country === cc).sort((a, b) => b.no - a.no)[0] }));
 table('section_operations', 'market', 'عملية كل قسم في كل دولة', 'listings.view', 'sync', [['section_id', 'text', 'القسم الرئيسي', { fk: 'main_sections', soft: true }], country('country_id', 'الدولة (فارغة = كل الدول)'), ['operation_id', 'text', 'العملية', { fk: 'operations' }], ['version_id', 'text', 'النسخة الحالية', { fk: 'section_versions' }], ['button', 'text', 'الزر الرئيسي'], ['active', 'bool', 'مفعّل'], ['position', 'int', 'الترتيب']],
   (s) => sectionLayers(s).map(({ cc, x, i, id, version }) => ({ id, section_id: x.id, country_id: cc || null, operation_id: x.op, version_id: version ? version.id : null, button: x.button || (SECTION_OPS[x.op] || {}).button, active: x.active !== false, position: i })));
+table('section_looks', 'market', 'مظهر الأقسام الرئيسية والفرعية', 'listings.view', 'sync', [['section_id', 'text', 'القسم الرئيسي', { fk: 'main_sections', soft: true }], country('country_id', 'الدولة (فارغة = كل الدول)'), ['category_id', 'text', 'قسم السوق', { fk: 'categories', soft: true }], ['scope', 'text', 'لمن'], ['bg', 'text', 'اللون'], ['ink', 'text', 'لون الاسم'], ['pick_bg', 'text', 'لون المختار'], ['pick_ink', 'text', 'لون اسم المختار'], ['text_size', 'num', 'حجم الاسم'], ['icon_size', 'num', 'حجم الرمز'], ['radius', 'num', 'الاستدارة'], ['hide_name', 'bool', 'بلا اسم'], ['hide_icon', 'bool', 'بلا رمز']],
+  (s) => layersOf(s, 'mainSections').flatMap(({ cc, x, key }) => [['main', x.look], ['strip', x.subLook], ...entries(x.subLooks)]
+    .filter(([, l]) => l && Object.keys(l).length)
+    .map(([scope, l]) => ({ id: `${key}:${scope}`, section_id: x.id, country_id: cc || null, category_id: x.kind === 'market' && scope !== 'main' && scope !== 'strip' ? scope : null, scope, bg: l.bg, ink: l.ink, pick_bg: l.pickBg, pick_ink: l.pickInk, text_size: l.text, icon_size: l.icon, radius: l.radius, hide_name: l.hideName === true, hide_icon: l.hideIcon === true }))));
 table('section_fields', 'market', 'خانات كل نسخة', 'listings.view', 'sync', [['version_id', 'text', 'نسخة القسم', { fk: 'section_versions' }], ['key', 'text', 'الخانة'], ['label', 'text', 'الاسم'], ['type', 'text', 'النوع'], ['required', 'bool', 'إجبارية'], ['position', 'int', 'الترتيب']],
   (s) => entries(s.sectionVersions).flatMap(([id, v]) => arr(v.fields).map((f, i) => ({ id: `${id}:${f.key}`, version_id: id, key: f.key, label: f.label, type: f.type, required: f.required, position: i }))));
 table('ad_boards', 'content', 'لوحات الإعلانات', 'ads.boards', 'sync', [['label', 'text', 'الاسم'], country('country_id', 'دولة البيئة'), ['place', 'text', 'المكان'], ['shape', 'text', 'الشكل'], ['width', 'num', 'العرض %'], ['height', 'num', 'الارتفاع'], ['motion', 'text', 'الحركة'], ['seconds', 'num', 'مدة كل إعلان'], ['starts_at', 'time', 'البداية'], ['ends_at', 'time', 'النهاية'], ['active', 'bool', 'مفعّلة'], ['position', 'int', 'الترتيب']],

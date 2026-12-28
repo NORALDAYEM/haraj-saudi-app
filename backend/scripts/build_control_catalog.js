@@ -27,6 +27,7 @@ const LAYOUT_TITLES = {
   'job.parts': 'بطاقة الرحلة عند السائق والمندوب',
   'order.parts': 'بطاقة طلب المتجر',
   'trip.parts': 'بطاقة طلب السيارة',
+  'map.buttons': 'أزرار الخرائط',
   'login.sections': 'أجزاء شاشة الدخول',
   'login.quick': 'الأزرار الدائرية في شاشة الدخول',
   'auction.sections': 'أجزاء صفحة المزاد',

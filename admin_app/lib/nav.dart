@@ -31,7 +31,7 @@ class AdminNode {
   /// صفحات تحفظ لدولة واحدة داخل بيئتها. البقية تعمل على عناصر الدولة (مستخدميها وإعلاناتها)، أو مشتركة بين كل الدول.
   static const _env = {
     'content', 'texts', 'music', 'video', 'effects', 'permissions', 'messages', 'sounds', 'themes', 'trips', //
-    'mainSections', 'listingFields', 'priceRules', 'pushTexts', 'controlCenter', 'features', 'actions', 'settings', 'appTexts', 'layouts', 'tiles', 'boards', 'landmarks', 'options', //
+    'mainSections', 'paymentMethods', 'listingFields', 'priceRules', 'pushTexts', 'controlCenter', 'features', 'actions', 'settings', 'appTexts', 'layouts', 'tiles', 'boards', 'landmarks', 'options', //
   };
 
   /// صفحات قيمتها مشتركة وإن كان فيها ما يخص عناصر الدولة (منح شارة لمستخدم مثلاً).

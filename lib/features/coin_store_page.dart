@@ -1,6 +1,7 @@
 import '../core/ui_text.dart';
 
 import '../main.dart';
+import 'pay_methods.dart';
 import 'shared/uib_widgets.dart';
 import 'ui_kit.dart';
 
@@ -121,9 +122,10 @@ class _CoinStorePageState extends State<CoinStorePage> {
                     ],
                   ),
                   // الشحن موقوف من الإدارة: لا باقات ولا رسالة، إلا لمن له دفعة لم تكتمل.
-                  if (st.enablePayPal || st.pendingOrderId != null) ...[
+                  if (st.canTopUp || st.pendingOrderId != null) ...[
                     const SectionTitle('اشحن رصيدك'),
-                    PayPalTopUpSection(st),
+                    if (st.payMethods('coins').any((m) => m.kind == 'transfer')) TransferTopUpSection(st),
+                    if (st.paypalOn || st.pendingOrderId != null) PayPalTopUpSection(st),
                   ],
                   const SectionTitle('سجل العمليات'),
                   Card(

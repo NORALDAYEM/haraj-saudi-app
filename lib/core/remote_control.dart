@@ -29,6 +29,7 @@ class RemoteControl {
   final List<ListingField> listingFields;
   final List<CustomTile> tiles;
   final List<MainSection> mainSections;
+  final List<PaymentMethod> paymentMethods;
 
   /// خيارات النشر للقسم الفرعي من قسمه الرئيسي.
   PublishRules publishRules(String category) =>
@@ -53,6 +54,7 @@ class RemoteControl {
     this.boards = const [],
     this.landmarks = const [],
     this.mainSections = const [],
+    this.paymentMethods = PaymentMethod.start,
     this.countries = const [],
   });
 
@@ -119,6 +121,7 @@ class RemoteControl {
       boards: AdBoard.listFrom(raw['boards']),
       landmarks: Landmark.listFrom(raw['landmarks']),
       mainSections: MainSection.listFrom(raw['mainSections']),
+      paymentMethods: PaymentMethod.listFrom(raw['paymentMethods']),
       countries: CountryInfo.listFrom(raw['countries']),
       layouts: mapOf<String, List<ControlSlot>>(raw['layouts'], (_, v) {
         if (v is! List) return null;

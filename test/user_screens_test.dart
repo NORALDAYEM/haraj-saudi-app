@@ -351,6 +351,11 @@ void main() {
       }, 1500),
     'home_mains': ((st) => MainShell(st..previewFocus = 'home'..control = mainsControl), null, 900),
     'home_mains_bare': ((st) => barsLook(st..control = mainsControl, const {'topSkin': 'navy', 'navShape': 'bare'}), null, 900),
+    'home_mains_look': ((st) => barsLook(st..control = RemoteControl.fromJson({'mainSections': [
+          {...four.first, 'look': {'pickBg': '#0E7490', 'pickInk': '#FFFFFF', 'radius': 18}, 'subLook': {'radius': 20, 'bg': '#E0F2FE', 'ink': '#0C4A6E', 'pickBg': '#0E7490'}, 'subLooks': {'cars': {'bg': '#FFEDD5', 'ink': '#9A3412'}}},
+          ...four.skip(1),
+        ]}), const {'mainLay': 'column', 'mainHeight': 62, 'catLay': 'column', 'mainStyle': 'pill', 'catShadow': 6}), null, 900),
+    'profile_tester': ((st) => ProfilePage(st..testInfo = {'role': 'driver', 'roles': [for (final (r, l) in const [('me', 'حسابي'), ('customer', 'عميل'), ('driver', 'سائق'), ('merchant', 'تاجر'), ('restaurant', 'مطعم')]) {'role': r, 'label': l}]}), null, 1500),
     'home_mains_services': ((st) => MainShell(st..previewFocus = 'home'..control = mainsControl), pickMain('إيجار سيارة'), 900),
     for (final (id, label) in const [('parcel', 'توصيل طرد'), ('transport', 'نقل عفش وبضائع'), ('flatbed', 'إيجار سطحة')])
       'home_mains_services_$id': (

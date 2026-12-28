@@ -83,7 +83,7 @@ void main() {
   });
 
   test('الترتيب والإخفاء: المقفل يبقى، والجزء الفارغ بلا مسافة', () {
-    for (final layout in ['track.sections', 'ride.sections', 'job.parts', 'order.parts', 'trip.parts', 'login.sections', 'login.quick', 'auction.sections']) {
+    for (final layout in ['track.sections', 'ride.sections', 'job.parts', 'order.parts', 'trip.parts', 'login.sections', 'login.quick', 'auction.sections', 'map.buttons']) {
       final all = [for (final i in controlItems) if (i.layout == layout) i];
       expect(all, isNotEmpty);
       final hidden = resolveLayout(layout, [for (final i in all.reversed) ControlSlot(i.id, false)]);

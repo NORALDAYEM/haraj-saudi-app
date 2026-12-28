@@ -7,6 +7,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../pay_methods.dart';
 import '../../core/app_sounds.dart';
 import '../../core/fine_look.dart';
 import '../../core/ui_text.dart';
@@ -362,7 +363,7 @@ class _JobMapState extends State<JobMap> {
       ),
       children: [
         AppTileLayer(st: widget.st),
-        if (_path != null) PolylineLayer(polylines: [Polyline(points: _path!.points, strokeWidth: 5, color: p.primary, borderStrokeWidth: 2, borderColor: Colors.white)]),
+        if (_path != null) PolylineLayer(polylines: [routeLine(_path!.points, color: p.primary)]),
         MarkerLayer(markers: [
           for (final at in _from) Marker(point: at, width: 30, height: 30, child: const RouteDot(end: false, size: 28, onMap: true)),
           if (to != null) Marker(point: to, width: 30, height: 30, child: const RouteDot(end: true, size: 28, onMap: true)),
@@ -525,7 +526,7 @@ class _IncomingJobPageState extends State<IncomingJobPage> with _Ringing {
             if (cart != null)
               InfoNote(Icons.payments_rounded, 'تدفع للمتجر ${sarText(cart['goods'])} عند الاستلام، وتستلم من العميل ${sarText(cart['collect'])}', color: p.gold)
             else
-              Text('الدفع كاش من العميل', style: context.txSub),
+              RawText('${uiText('الدفع')}: ${payLabelOf(j)}', style: context.txSub),
             if ('${j['note'] ?? ''}'.isNotEmpty) IconLine(Icons.notes_rounded, '${j['note']}', raw: true),
           ]),
         ),

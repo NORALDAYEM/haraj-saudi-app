@@ -3,6 +3,7 @@
 // يُحفظ في store.control.content ويمر بسجل التغييرات والتراجع مثل بقية التحكم.
 const crypto = require('crypto');
 const boards = require('./ad_boards');
+const payments = require('./payment_methods');
 
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const clean = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
@@ -254,6 +255,29 @@ function checkScreen(x, label, fail) {
   return { hideParts: [...new Set(hideParts)], sort, subStyle };
 }
 
+// مظهر خاص يسبق الاستوديو: للقسم الرئيسي نفسه، أو لشريط فرعياته، أو لفرعي واحد. ما لم يُضبط يتبع الاستوديو.
+const LOOK_COLORS = { bg: 'اللون', ink: 'لون الاسم والرمز', pickBg: 'لون المختار', pickInk: 'لون اسم المختار' };
+const LOOK_SIZES = { text: ['حجم الاسم', 9, 26], icon: ['حجم الرمز', 10, 60], radius: ['الاستدارة', 0, 40] };
+const LOOK_HIDES = { hideName: 'بلا اسم', hideIcon: 'بلا رمز' };
+function checkLook(raw, label, fail) {
+  if (raw === undefined || raw === null) return {};
+  if (!isObj(raw)) throw fail(`مظهر «${label}» غير صحيح.`);
+  const out = {};
+  for (const k of Object.keys(LOOK_COLORS)) {
+    if (!raw[k]) continue;
+    if (!/^#[0-9A-Fa-f]{6}$/.test(raw[k])) throw fail(`${LOOK_COLORS[k]} في «${label}» غير صحيح.`);
+    out[k] = raw[k].toUpperCase();
+  }
+  for (const [k, [name, min, max]] of Object.entries(LOOK_SIZES)) {
+    if (raw[k] === undefined || raw[k] === null || raw[k] === '') continue;
+    if (typeof raw[k] !== 'number' || !(raw[k] >= min && raw[k] <= max)) throw fail(`${name} في «${label}» من ${min} إلى ${max}.`);
+    out[k] = Math.round(raw[k] * 2) / 2;
+  }
+  for (const k of Object.keys(LOOK_HIDES)) if (raw[k] === true) out[k] = true;
+  if (out.hideName && out.hideIcon) throw fail(`«${label}» بلا اسم ولا رمز لن يظهر منه شيء. أبقِ واحداً منهما.`);
+  return out;
+}
+
 /** الأقسام الرئيسية: كل واحد يجمع أقساماً فرعية من نوع واحد، وزر الشريط السفلي يتبعه. */
 function checkSections(v, { current, categories, rentals, userExists = () => true, fail }) {
   if (!Array.isArray(v) || v.length > SECTIONS_MAX) throw fail(`الحد الأقصى ${SECTIONS_MAX} قسماً رئيسياً.`);
@@ -299,6 +323,8 @@ function checkSections(v, { current, categories, rentals, userExists = () => tru
     const access = (rule, name) => checkAccess(rule, name, { userExists, fail });
     if (x.subs !== undefined && !isObj(x.subs)) throw fail(`من يرى فروع «${label}» غير صحيح.`);
     const subs = Object.fromEntries(items.map((i) => [i, access(isObj(x.subs) && has(x.subs, i) ? x.subs[i] : null, label)]).filter(([, r]) => r));
+    if (x.subLooks !== undefined && !isObj(x.subLooks)) throw fail(`مظهر فروع «${label}» غير صحيح.`);
+    const subLooks = Object.fromEntries(items.map((i) => [i, checkLook(isObj(x.subLooks) && has(x.subLooks, i) ? x.subLooks[i] : null, label, fail)]).filter(([, l]) => Object.keys(l).length));
     return {
       id,
       label,
@@ -314,6 +340,9 @@ function checkSections(v, { current, categories, rentals, userExists = () => tru
       buttonSize,
       ...(x.kind === 'market' ? { publish: checkPublish(x.publish, label, fail), ...checkView(x, label, fail) } : {}),
       ...checkScreen(x, label, fail),
+      look: checkLook(x.look, label, fail),
+      subLook: checkLook(x.subLook, label, fail),
+      subLooks,
       access: access(x.access, label),
       subs,
       active: x.active !== false,
@@ -386,6 +415,7 @@ const CONTENT = {
   listingFields: { title: 'خانات إضافة الإعلان', perm: 'fields.edit', max: FIELDS_MAX, check: checkFields },
   tiles: { title: 'المربعات المضافة', perm: 'tiles.edit', max: TILES_MAX, check: checkTiles },
   boards: { title: 'لوحات الإعلانات', perm: 'ads.boards', max: boards.BOARDS_MAX, check: checkBoards },
+  paymentMethods: { title: 'طرق الدفع', perm: 'payments.methods', max: payments.METHODS_MAX, check: payments.checkMethods, start: payments.DEFAULT_METHODS },
   landmarks: { title: 'معالم الدول', perm: 'ads.boards', max: boards.LANDMARKS_MAX, check: boards.checkLandmarks },
 };
 
