@@ -408,11 +408,14 @@ void main() {
     final d = jsonDecode(File('test/fixtures/admin_fixtures.json').readAsStringSync()) as Map<String, dynamic>;
     final groups = asMapList(asMap(d['GET /api/admin/appearance/schema'] ?? d['/api/admin/appearance/schema'])['groups']);
     List<String> keys(List<Map<String, dynamic>> gs) => [for (final g in gs) for (final f in asMapList(g['fields'])) '${f['key']}'];
-    final all = keys(groups), bars = splitBars(groups, bars: true), rest = keys(splitBars(groups, bars: false));
-    expect([...keys(bars), ...rest]..sort(), all..sort());
+    final all = keys(groups), bars = studioPart(groups, 'bars'), rest = keys(studioPart(groups, 'studio'));
+    final maps = keys(studioPart(groups, 'map')), rides = keys(studioPart(groups, 'rides'));
+    expect(maps, contains('fine.mapBtn'));
+    expect(rides, contains('fine.trackCode'));
+    expect([...keys(bars), ...rest, ...maps, ...rides]..sort(), all..sort());
     expect([for (final g in bars) g['title']], ['الشريط السفلي', 'الأيقونات', 'الشريط العلوي', 'محتوى الشريط العلوي', 'زر الوسط', 'الاختفاء والظهور']);
     expect(rest.where((k) => k.startsWith('fine.nav') || k.startsWith('fine.top') || k.startsWith('fine.pill')), isEmpty);
-    final byKey = {for (final g in bars) for (final f in asMapList(g['fields'])) '${f['key']}': f};
+    final byKey = {for (final g in groups) for (final f in asMapList(g['fields'])) '${f['key']}': f};
     for (final g in barPresets.entries) {
       for (final name in g.value.keys) {
         final values = presetValues(g.key, name);
@@ -424,7 +427,9 @@ void main() {
           expect(f, isNotNull, reason: e.key);
           final v = e.value;
           if (v is num) expect(v >= (f!['min'] as num) && v <= (f['max'] as num), isTrue, reason: e.key);
-          if (v is String) expect(asMap(f!['options']), contains(v), reason: '${e.key}=$v');
+          if (v is String && v.startsWith('#')) {
+            expect(f!['type'], 'color', reason: e.key);
+          } else if (v is String) expect(asMap(f!['options']), contains(v), reason: '${e.key}=$v');
         }
       }
     }
@@ -432,7 +437,7 @@ void main() {
 
   testWidgets('قسم الشريطين: شكل جاهز يدخل المسودة ويُحفظ وحده', (t) async {
     _server();
-    await _pump(t, DesignStudioPage(session: _session(['appearance.edit']), bars: true), size: const Size(1200, 2000));
+    await _pump(t, DesignStudioPage(session: _session(['appearance.edit']), part: 'bars'), size: const Size(1200, 2000));
     await _tap(t, 'كحلي ملتصق');
     await _tap(t, 'حفظ');
     expect(calls.single.body, {'fine': {'navSkin': 'navy', 'navShape': 'dock', 'navTile': 'line', 'navMove': 'bounce'}});
@@ -440,7 +445,7 @@ void main() {
 
   testWidgets('محتوى الشريط العلوي: شكل جاهز يُحفظ، ومنه تُعدّل كلمات الترحيب', (t) async {
     _server();
-    await _pump(t, DesignStudioPage(session: _session(['appearance.edit', 'texts.edit']), bars: true), size: const Size(1200, 2000));
+    await _pump(t, DesignStudioPage(session: _session(['appearance.edit', 'texts.edit']), part: 'bars'), size: const Size(1200, 2000));
     final chip = find.widgetWithText(ChoiceChip, 'محتوى الشريط العلوي');
     await t.dragUntilVisible(chip, find.ancestor(of: find.widgetWithText(ChoiceChip, 'الأيقونات'), matching: find.byType(ListView)).first, const Offset(80, 0));
     await Scrollable.ensureVisible(t.element(chip), alignment: 0.5);
@@ -496,8 +501,26 @@ void main() {
     expect(calls.single.path, '/api/admin/requests/shipping/R1/late-ack');
   });
 
+  testWidgets('رموز طلب محدد: الإلغاء بسبب، والطلب المنتهي بلا أزرار', (t) async {
+    Map<String, dynamic> row(String id, String status, String item) => {'id': id, 'status': status, 'service': 'parcel', 'vehicle': 'pickup', 'itemTitle': item, 'userName': 'سالم', 'codeSteps': {'pickup': true, 'delivery': true}};
+    _server(reads: {'/api/admin/requests': {'ok': true, 'requests': [row('R1', 'assigned', 'ثلاجة'), row('R2', 'delivered', 'كرسي')]}});
+    await _pump(t, RequestsPage(session: _session(['requests.view', 'requests.manage'])), size: const Size(420, 1600));
+    await _tap(t, 'ونيت • كرسي');
+    expect(find.text('إلغاء الرموز'), findsNothing);
+    Navigator.of(t.element(find.textContaining('طلب توصيل طرد').last)).pop();
+    await _settle(t);
+    await _tap(t, 'ونيت • ثلاجة');
+    expect(find.text('رمز الاستلام والتسليم مفعّل'), findsOneWidget);
+    await _tap(t, 'إلغاء الرموز');
+    await t.enterText(find.byType(TextField).last, 'هاتف العميل مغلق');
+    await _settle(t);
+    await t.tap(find.widgetWithText(FilledButton, 'إلغاء الرموز'));
+    await _settle(t);
+    expect([calls.single.path, calls.single.body], ['/api/admin/requests/shipping/R1/codes', {'on': false, 'reason': 'هاتف العميل مغلق'}]);
+  });
+
   // لا تجاوز مساحة على أضيق شاشة وبخط مكبر.
-  const mine = ['dashboard', 'stats', 'users', 'names', 'kyc', 'partners', 'badges', 'listings', 'comments', 'requests', 'trips', 'dues', 'live', 'tickets', 'reports', 'chats', 'payments', 'cosmetics', 'ids', 'popups', 'push', 'studio', 'library', 'files', 'cloud', 'keys'];
+  const mine = ['dashboard', 'stats', 'users', 'names', 'kyc', 'partners', 'badges', 'listings', 'comments', 'requests', 'trips', 'dues', 'live', 'mapLook', 'deliveryLook', 'deliveryOrder', 'deliveryCodes', 'tickets', 'reports', 'chats', 'payments', 'cosmetics', 'ids', 'popups', 'push', 'studio', 'library', 'files', 'cloud', 'keys'];
   final owner = _session();
   for (final path in [for (final g in adminTree) ...g.leaves(owner)].where((p) => mine.contains(p.last.id))) {
     testWidgets('fits 320 wide at 1.3 text: ${path.last.id}', (t) async {

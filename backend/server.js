@@ -357,7 +357,7 @@ const marketplace = registerMarketplaceRoutes(app, {
 const githubFiles = createGithubFiles({ keys });
 const releases = createReleases({ store, saveStore, control, keys, files: githubFiles, baseOf: getBaseUrl, notify: adminApi.notify, events });
 releases.register(app);
-registerOpsRoutes(app, { store, saveStore, requireAppKey, adminApi, control, releases });
+const ops = registerOpsRoutes(app, { store, saveStore, requireAppKey, adminApi, control, releases });
 registerDashboardRoutes(app, { store, adminApi, control });
 // الصور والفيديو والصوت الجديدة تُحفظ في التخزين السحابي متى ضُبطت مفاتيحه.
 storage.setObjectStore(createCloudProvider({ get: (id) => keys().get(id) }));
@@ -424,7 +424,7 @@ app.patch('/api/admin/users/:userId/phone', adminApi.requirePerm('users.phoneEdi
   saveStore(store);
   res.json({ ok: true, phone: e164, country });
 });
-const paymentRoutes = registerPaymentRoutes(app, { store, saveStore, control, events, requireAppKey, adminApi, priceOf });
+const paymentRoutes = registerPaymentRoutes(app, { store, saveStore, control, events, requireAppKey, adminApi, priceOf, support: ops.support });
 
 // التنقل بين حسابات التجربة: لصاحبها الذي فعّلته الإدارة فقط، وبجلسة قائمة.
 app.post('/api/test/switch', requireAppKey, adminApi.requireUser, (req, res) => {

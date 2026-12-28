@@ -75,6 +75,7 @@ const Map<String, String> kPermissionLabels = {
   'chats.monitor': 'مراقبة دردشات المستخدمين (بدون علم الأطراف)',
   'payments.view': 'عرض المدفوعات',
   'payments.resolve': 'مراجعة المدفوعات وطلبات الشحن بالتحويل (حساس)',
+  'support.topup': 'شحن العملات من محادثة الدعم بعد استلام المبلغ (حساس)',
   'payments.methods': 'طرق الدفع وأرقام حسابات التحويل لكل دولة (حساس)',
   'pricing.edit': 'أسعار الخدمات والرسوم (حساس)',
   'packages.edit': 'باقات شحن العملات وأسعارها (حساس)',
@@ -179,7 +180,7 @@ const Map<String, List<String>> kPermissionGroups = {
   'السوق والإعلانات': ['listings.view', 'listings.manage', 'listings.restore', 'listings.notes', 'listings.feature', 'listings.edit', 'listings.price', 'listings.delete', 'auctions.bidders', 'auctions.cancel', 'auctions.tune', 'comments.moderate', 'comments.restore', 'comments.delete', 'jobs.manage', 'jobs.restore', 'jobs.feature', 'jobs.delete', 'cvs.view', 'cvs.manage', 'categories.edit', 'fields.edit'],
   'المشاوير والطلبات': ['requests.view', 'requests.manage', 'requests.price', 'requests.assign', 'users.location', 'ridePricing.edit', 'dues.settle'],
   'الدعم والبلاغات': ['support.view', 'support.chat', 'support.close', 'reports.view', 'reports.manage', 'chats.monitor'],
-  'المال والمتاجر': ['payments.view', 'payments.resolve', 'payments.methods', 'pricing.edit', 'packages.edit', 'coins.grant', 'coins.deduct', 'coins.refund', 'store.manage', 'store.delete', 'ids.manage', 'ids.grant'],
+  'المال والمتاجر': ['payments.view', 'payments.resolve', 'support.topup', 'payments.methods', 'pricing.edit', 'packages.edit', 'coins.grant', 'coins.deduct', 'coins.refund', 'store.manage', 'store.delete', 'ids.manage', 'ids.grant'],
   'الإشعارات والرسائل': ['notifications.send', 'notifications.broadcast', 'push.manage', 'push.test', 'sounds.manage', 'sounds.tones', 'popups.manage', 'popups.delete', 'messages.edit'],
   'التحكم بالتطبيق': ['features.toggle', 'actions.listings', 'actions.social', 'actions.account', 'actions.jobs', 'actions.service', 'settings.edit', 'app.critical', 'limits.manage', 'privacy.tune', 'options.edit', 'control.history', 'control.rollback', 'control.schedule', 'control.export', 'control.transfer', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage', 'updates.auto', 'versions.build'],
   'المحتوى والتصميم': ['appearance.edit', 'appearance.fonts', 'appearance.icons', 'appearance.buttons', 'appearance.home', 'appearance.listings', 'appearance.profile', 'appearance.chats', 'appearance.pages', 'appearance.login', 'themes.manage', 'themes.default', 'themes.delete', 'layout.edit', 'tiles.edit', 'ads.boards', 'content.edit', 'texts.edit', 'geo.edit'],
@@ -202,7 +203,7 @@ const List<String> kActionPermissions = ['actions.listings', 'actions.social', '
 const List<String> kCountryPermissions = ['countries.visibility', 'countries.block', 'countries.sections', 'countries.messages', 'countries.design'];
 
 const Set<String> kSensitivePermissions = {
-  'coins.refund', 'payments.methods', 'database.browse', 'database.design', 'database.mirror', 'countries.block', 'adminApp.updates', 'monitor.security', 'monitor.block', 'monitor.abuse', 'monitor.tune',
+  'coins.refund', 'payments.methods', 'support.topup', 'database.browse', 'database.design', 'database.mirror', 'countries.block', 'adminApp.updates', 'monitor.security', 'monitor.block', 'monitor.abuse', 'monitor.tune',
   'admins.manage', 'keys.manage', 'keys.view', 'users.create', 'users.phoneEdit', 'users.phone', 'chats.monitor', 'coins.grant', 'coins.deduct', 'versions.manage', 'storage.manage', 'users.ban', 'pricing.edit', 'ridePricing.edit', 'app.critical', 'control.transfer', 'security.tune', 'dues.settle', 'ids.grant', 'notifications.broadcast', 'cvs.view', 'users.sessions', 'users.password', 'partners.create', 'users.dossier', 'listings.delete', 'jobs.delete', 'payments.resolve', 'packages.edit', 'control.rollback', 'versions.build', 'storage.delete', 'storage.backup', 'moderators.manage', 'kyc.documents', 'kyc.revoke', 'partners.documents', 'updates.auto', 'adminApp.security', 'adminApp.devices', //
 };
 

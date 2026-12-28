@@ -469,6 +469,11 @@ void main() {
     'auction': ((st) => AuctionDetailPage(st, item), null, 1500),
     'auction_ended': ((st) => AuctionDetailPage(st, ended), null, 1100),
     'coins': ((st) => CoinStorePage(st), null, 1800),
+    'coins_support': ((st) => CoinStorePage(st..control = RemoteControl.fromJson({'paymentMethods': [{'id': 'support', 'label': 'الشحن عبر الدعم الفني', 'kind': 'support', 'uses': ['coins'], 'note': 'راسلنا وندلك على أنسب طريقة دفع في مدينتك.'}]})), (t) async {
+      await t.ensureVisible(find.text('الشحن عبر الدعم الفني'));
+      await t.pump();
+      await t.tap(find.text('الشحن عبر الدعم الفني'));
+    }, 1000),
     'coins_transfer': ((st) => CoinStorePage(st..control = payControl), null, 1800),
     'coins_transfer_sheet': ((st) => CoinStorePage(st..control = payControl), (t) async {
       await t.ensureVisible(find.text('حوّل ثم أرفق الإيصال'));

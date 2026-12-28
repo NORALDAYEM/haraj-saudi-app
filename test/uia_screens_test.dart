@@ -568,6 +568,16 @@ void main() {
       },
       760
     ),
+    'handover_photos': ((st) => opener((c) => showHandoverSheet(c, st, pickup: true, code: false, onSubmit: (_) async {})), open, 760),
+    'codes_one': (
+      (st) => Scaffold(body: ListView(padding: const EdgeInsets.all(16), children: const [
+            HandoverCodesCard(pickupCode: '', deliveryCode: '7981', recipientName: '', recipientPhone: '', status: 'assigned'),
+            SizedBox(height: 16),
+            HandoverCodesCard(pickupCode: '4821', deliveryCode: '7981', recipientName: '', recipientPhone: '', status: 'assigned'),
+          ])),
+      null,
+      760
+    ),
     'handover_ride': ((st) => opener((c) => showHandoverSheet(c, st, pickup: true, ride: true, onSubmit: (_) async {})), open, 760),
     'track_shared': ((st) => TrackShipmentPage(st, requestId: 'h', title: longTitle), null, 2600),
     'track_ride': ((st) => TrackShipmentPage(st, requestId: 'r', title: longTitle), null, 2200),
@@ -760,6 +770,10 @@ void main() {
     await tester.tap(find.text('بدء المشوار').last);
     await settle(tester);
     expect(sent?.code, '4821');
+    // خطوة بلا رمز: مربع الرمز الآخر وحده.
+    await tester.pumpWidget(MaterialApp(theme: st.buildTheme(ThemePreset.emerald, Brightness.light), home: const Scaffold(body: HandoverCodesCard(pickupCode: '', deliveryCode: '7981', recipientName: '', recipientPhone: '', status: 'assigned'))));
+    expect(find.text('رمز الاستلام'), findsNothing);
+    expect(find.text('7981'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

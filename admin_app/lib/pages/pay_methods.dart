@@ -39,7 +39,7 @@ class _PayMethodFormState extends State<PayMethodForm> {
   bool get _topup => _kind == 'transfer' && _uses.contains('coins');
 
   /// ما يصلح لكل نوع: PayPal يصل لحساب التطبيق، والنقد يُدفع لصاحب الخدمة.
-  bool _fits(String use) => switch (_kind) { 'paypal' => use == 'coins', 'cash' => use != 'coins', _ => true };
+  bool _fits(String use) => switch (_kind) { 'paypal' || 'support' => use == 'coins', 'cash' => use != 'coins', _ => true };
 
   void _done() {
     String t(String k) => _c[k]!.text.trim();
@@ -90,6 +90,7 @@ class _PayMethodFormState extends State<PayMethodForm> {
           ]),
           const Text('يصلك طلب المستخدم مع صورة الإيصال في «طلبات الشحن بالتحويل»، ولا تُضاف العملات إلا بعد قبولك.', style: TextStyle(color: AdminColors.muted, fontSize: 12.5)),
         ],
+        if (_kind == 'support') const Text('يختار المستخدم عدد العملات فتُفتح له محادثة دعم، ويضيفها المشرف منها بعد استلام المبلغ.', style: TextStyle(color: AdminColors.muted, fontSize: 12.5)),
         TextField(controller: _c['note'], maxLength: 200, maxLines: 2, decoration: const InputDecoration(labelText: 'توضيح للمستخدم (اختياري)')),
         Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
           if (_image.isNotEmpty) ClipRRect(borderRadius: BorderRadius.circular(10), child: NetImage(_image, width: 48, height: 48)),
@@ -189,7 +190,7 @@ class _TopupsPageState extends State<TopupsPage> {
           ]),
           const SizedBox(height: 6),
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            InkWell(
+            if (url.isEmpty) const Icon(Icons.support_agent_rounded, size: 44, color: AdminColors.info) else InkWell(
               onTap: () => Navigator.push(
                 context,
                 MaterialPageRoute<void>(
@@ -208,7 +209,7 @@ class _TopupsPageState extends State<TopupsPage> {
                 line('المستخدم', '${t['userName']}'.trim().isEmpty ? 'بلا اسم' : '${t['userName']}'),
                 line('الطريقة', '${t['methodLabel']}'),
                 line('رقم العملية', ltr(t['reference'])),
-                line('حُوّل إلى', ltr(t['account'])),
+                if ('${t['account'] ?? ''}'.isNotEmpty) line('حُوّل إلى', ltr(t['account'])),
                 line('أُرسل', fmtDate(t['at'])),
                 if (!open) line('راجعه', '${ltr(t['decidedBy'])} • ${fmtDate(t['decidedAt'])}'),
                 if ('${t['note'] ?? ''}'.isNotEmpty) line('السبب', '${t['note']}'),

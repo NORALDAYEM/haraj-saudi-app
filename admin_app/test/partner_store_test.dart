@@ -177,6 +177,26 @@ void main() {
     await t.pump(const Duration(seconds: 6));
   });
 
+  testWidgets('الشحن من محادثة الدعم: المطلوب جاهز، ورقم الإيصال إلزامي، وبصلاحيته', (t) async {
+    final was = _routes['/api/admin/support/t1'];
+    addTearDown(() => _routes['/api/admin/support/t1'] = was!);
+    _routes['/api/admin/support/t1'] = {'categories': _categories, 'ticket': {..._ticket, 'userId': 'u1', 'want': {'coins': 150, 'sar': 48.75}}, 'dossier': null};
+    await _pump(t, SupportTicketPage(session: _session(['support.chat', 'support.view']), id: 't1'), height: 800);
+    expect(find.textContaining('يريد شحن 150 عملة'), findsOneWidget);
+    expect(find.text('شحن'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    await _pump(t, SupportTicketPage(session: _session(), id: 't1'), height: 800, width: 360, name: 'support_topup');
+    await _tap(t, 'شحن');
+    FilledButton add() => t.widget(find.ancestor(of: find.text('إضافة العملات'), matching: find.byWidgetPredicate((w) => w is FilledButton)).first);
+    expect(add().onPressed, isNull);
+    await t.enterText(find.byType(TextField).last, 'RC-9001');
+    await _settle(t);
+    await _tap(t, 'إضافة العملات');
+    expect([calls.single.$2, calls.single.$3], ['/api/admin/support/t1/topup', {'coins': 150, 'reference': 'RC-9001'}]);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 6));
+  });
+
   testWidgets('حصر حساب إداري في أقسام دعم يُرسل مع حدوده', (t) async {
     final l = AccessLimits.from({'limits': {'support': ['orders']}});
     await _pump(t, SingleChildScrollView(child: StatefulBuilder(builder: (c, set) => AccessLimitsFields(session: _session(), value: l, onChanged: () => set(() {})))));

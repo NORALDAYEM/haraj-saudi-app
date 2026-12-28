@@ -205,6 +205,7 @@ class _SupportTicketsPageState extends State<SupportTicketsPage> {
                           'cart' || 'purchase' => Icons.receipt_long_rounded,
                           'shipping' => Icons.local_shipping_rounded,
                           'listing' => Icons.storefront_rounded,
+                          'coins' => Icons.monetization_on_rounded,
                           _ => Icons.support_agent_rounded,
                         },
                         color: p.primary,

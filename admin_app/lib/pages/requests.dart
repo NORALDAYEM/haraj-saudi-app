@@ -380,6 +380,43 @@ class _RequestSheetState extends State<_RequestSheet> {
     );
   }
 
+  /// رموز الطلب: إلغاؤها حين يتعذر إدخالها، أو إصدار رموز جديدة. الرمز نفسه لا يظهر هنا.
+  Future<void> _codes(bool on) async {
+    var reason = '';
+    if (on) {
+      if (!await confirm(context, 'إصدار رموز جديدة؟', 'يبطل أي رمز سابق، ويصل الرمز الجديد إلى صاحبه وحده.', ok: 'إصدار')) return;
+    } else {
+      final typed = await showDialog<String>(context: context, builder: (_) => const _CodesOffDialog());
+      if (typed == null) return;
+      reason = typed;
+    }
+    if (!mounted) return;
+    setState(() => _saving = true);
+    final ok = await runAction(context, widget.session, () => widget.session.api.post('/api/admin/requests/shipping/${widget.request['id']}/codes', {'on': on, 'reason': reason}),
+        success: on ? 'صدرت الرموز الجديدة' : 'أُلغيت رموز الطلب وأُشعر أطرافه');
+    if (mounted) setState(() => _saving = false);
+    if (ok && mounted) Navigator.pop(context);
+  }
+
+  Widget _codesCard(Map<String, dynamic> r) {
+    final steps = asMap(r['codeSteps']);
+    final on = [if (steps['pickup'] == true) r['service'] == 'ride' ? 'الركوب' : 'الاستلام', if (steps['delivery'] == true) r['service'] == 'ride' ? 'الوصول' : 'التسليم'];
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(on.isEmpty ? 'هذا الطلب بلا رموز' : 'رمز ${on.join(' و')} مفعّل', style: const TextStyle(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            OutlinedButton.icon(onPressed: _saving ? null : () => _codes(true), icon: const Icon(Icons.pin_rounded), label: Text(on.isEmpty ? 'تفعيل الرموز' : 'رموز جديدة')),
+            if (on.isNotEmpty) OutlinedButton.icon(onPressed: _saving ? null : () => _codes(false), icon: const Icon(Icons.lock_open_rounded, color: AdminColors.danger), label: const Text('إلغاء الرموز')),
+          ]),
+        ]),
+      ),
+    );
+  }
+
   Widget _photos(String title, Object? raw) {
     final urls = [for (final x in (raw is List ? raw : const [])) x.toString()];
     if (urls.isEmpty) return const SizedBox.shrink();
@@ -451,6 +488,7 @@ class _RequestSheetState extends State<_RequestSheet> {
                 style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
             const SizedBox(height: 10),
             if (isShip && r['late'] is Map) _lateCard(asMap(r['late'])),
+            if (isShip && canManage && const ['pending', 'assigned', 'onTheWay'].contains(r['status'])) _codesCard(r),
             row('العميل', '${r['userName'] ?? ''}  ${ltr(r['phone'])}'),
             if (isShip) ...[
               row('الحمولة', '${r['itemTitle'] ?? ''}'),
@@ -615,4 +653,36 @@ class _DriverPickerState extends State<_DriverPicker> {
       ),
     );
   }
+}
+
+class _CodesOffDialog extends StatefulWidget {
+  const _CodesOffDialog();
+
+  @override
+  State<_CodesOffDialog> createState() => _CodesOffDialogState();
+}
+
+class _CodesOffDialogState extends State<_CodesOffDialog> {
+  final _reason = TextEditingController();
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('إلغاء رموز الطلب'),
+        scrollable: true,
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('يكمل السائق الطلب بتأكيده فقط. تأكد أولاً من الطرفين.'),
+          const SizedBox(height: 10),
+          TextField(controller: _reason, maxLength: 200, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'السبب', helperText: 'يُحفظ في سجل العمليات')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('رجوع')),
+          FilledButton(onPressed: _reason.text.trim().length < 3 ? null : () => Navigator.pop(context, _reason.text.trim()), child: const Text('إلغاء الرموز')),
+        ],
+      );
 }

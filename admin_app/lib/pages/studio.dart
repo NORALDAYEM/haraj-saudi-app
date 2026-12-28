@@ -21,9 +21,9 @@ class DesignStudioPage extends StatelessWidget {
   /// دولة واحدة: يُحفظ الفرق عن تصميم التطبيق لمستخدميها فقط.
   final String country;
   final String countryName;
-  /// true: قسم الشريطين وأيقوناتهما وحده. false: الاستوديو من دونه. null: كل الخانات معاً.
-  final bool? bars;
-  const DesignStudioPage({super.key, required this.session, this.country = '', this.countryName = '', this.bars});
+  /// 'bars': الشريطان وأيقوناتهما. 'map' و'rides': الخرائط وشاشات التوصيل. 'studio': الباقي. null: كل الخانات معاً.
+  final String? part;
+  const DesignStudioPage({super.key, required this.session, this.country = '', this.countryName = '', this.part});
 
   @override
   Widget build(BuildContext context) {
@@ -32,8 +32,8 @@ class DesignStudioPage extends StatelessWidget {
       load: () => session.api.get(country.isEmpty ? '/api/admin/appearance/schema' : '/api/admin/countries/$country/appearance'),
       builder: (context, d, reload) => _Studio(
         session: session,
-        groups: bars == null ? asMapList(d['groups']) : splitBars(asMapList(d['groups']), bars: bars!),
-        bars: bars ?? false,
+        groups: part == null ? asMapList(d['groups']) : studioPart(asMapList(d['groups']), part!),
+        tools: part != null && part != 'studio',
         saved: asMap(d['appearance']),
         onReload: reload,
         country: country,
@@ -92,8 +92,9 @@ class _Studio extends StatefulWidget {
   final VoidCallback onReload;
   final String country;
   final String countryName;
-  final bool bars;
-  const _Studio({this.bars = false, required this.session, required this.groups, required this.saved, required this.onReload, this.country = '', this.countryName = ''});
+  /// قسم متخصص: معه أشكاله الجاهزة وروابطه، و«الأساسي» يعيد خاناته وحدها.
+  final bool tools;
+  const _Studio({this.tools = false, required this.session, required this.groups, required this.saved, required this.onReload, this.country = '', this.countryName = ''});
 
   String get path => country.isEmpty ? '/api/admin/appearance' : '/api/admin/countries/$country/appearance';
 
@@ -237,7 +238,7 @@ class _StudioState extends State<_Studio> {
         final f = byKey[e.key];
         if (f != null) _put(e.key, e.value ?? _defaultFor(f));
       }
-      _focus = group == 'bars_nav' ? 'bottomNav' : 'topBar';
+      _focus = switch (group) { 'bars_nav' => 'bottomNav', 'map' => 'map', 'rides' => 'track', _ => 'topBar' };
       _stamp++;
     });
   }
@@ -255,6 +256,7 @@ class _StudioState extends State<_Studio> {
   Widget _barTools(String group) {
     final presets = barPresets[group];
     final order = openNodePage(context, widget.session, adminTree, 'layouts', const {'id': 'nav.tabs'});
+    final parts = openNodePage(context, widget.session, adminTree, 'deliveryOrder', {'id': group == 'map' ? 'map.buttons' : 'track.sections'});
     final mains = openNodePage(context, widget.session, adminTree, 'mainSections');
     final hello = openNodePage(context, widget.session, adminTree, 'appTexts', {'q': valueOf('fine.pillHelloMode') == 'time' ? 'الخير' : 'أهلاً بك'});
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -275,13 +277,15 @@ class _StudioState extends State<_Studio> {
         Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(onPressed: hello, icon: const Icon(Icons.edit_note_rounded, size: 18), label: const Text('تعديل كلمات الترحيب'))),
       if (group == 'bars_icons' && order != null)
         Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(onPressed: order, icon: const Icon(Icons.reorder_rounded, size: 18), label: const Text('ترتيب التبويبات وإخفاؤها'))),
+      if ((group == 'map' || group == 'rides') && parts != null)
+        Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(onPressed: parts, icon: const Icon(Icons.reorder_rounded, size: 18), label: Text(group == 'map' ? 'ترتيب أزرار الخريطة وإخفاؤها' : 'ترتيب أجزاء الشاشات وإخفاؤها'))),
       if (group == 'bars_ball' && mains != null)
         Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(onPressed: mains, icon: const Icon(Icons.dashboard_customize_rounded, size: 18), label: const Text('اسم الزر ورمزه ولونه لكل قسم رئيسي'))),
     ]);
   }
 
   Future<void> _resetAll() async {
-    if (widget.bars) return _resetFields(_fields);
+    if (widget.tools) return _resetFields(_fields);
     final yes = await confirm(
       context,
       widget.country.isEmpty ? 'إعادة الضبط الأساسي للتطبيق؟' : 'إلغاء تصميم ${widget.countryName}؟',
@@ -332,7 +336,7 @@ class _StudioState extends State<_Studio> {
             ),
             const SizedBox(width: 8),
             IconButton(
-              tooltip: widget.bars ? 'إعادة الشريطين وأيقوناتهما للأساسي' : 'إعادة ضبط التطبيق كله',
+              tooltip: widget.tools ? 'إعادة خانات هذا القسم للأساسي' : 'إعادة ضبط التطبيق كله',
               onPressed: _resetAll,
               icon: const Icon(Icons.settings_backup_restore_rounded, color: AdminColors.danger),
             ),
@@ -409,7 +413,7 @@ class _StudioState extends State<_Studio> {
                 ],
               ),
             ),
-            if (widget.bars) _barTools('${_currentGroup!['id']}'),
+            if (widget.tools) _barTools('${_currentGroup!['id']}'),
             for (final sec in _sectionsOf(_currentGroup!))
               if (_section.isEmpty || _section == sec) ...[
                 Row(children: [

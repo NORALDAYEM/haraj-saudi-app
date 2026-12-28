@@ -31,8 +31,11 @@ class AdminNode {
   /// صفحات تحفظ لدولة واحدة داخل بيئتها. البقية تعمل على عناصر الدولة (مستخدميها وإعلاناتها)، أو مشتركة بين كل الدول.
   static const _env = {
     'content', 'texts', 'music', 'video', 'effects', 'permissions', 'messages', 'sounds', 'themes', 'trips', //
-    'mainSections', 'paymentMethods', 'listingFields', 'priceRules', 'pushTexts', 'controlCenter', 'features', 'actions', 'settings', 'appTexts', 'layouts', 'tiles', 'boards', 'landmarks', 'options', //
+    'mainSections', 'paymentMethods', 'listingFields', 'priceRules', 'pushTexts', 'controlCenter', 'deliveryOrder', 'deliveryCodes', 'features', 'actions', 'settings', 'appTexts', 'layouts', 'tiles', 'boards', 'landmarks', 'options', //
   };
+
+  /// صفحات التصميم: لكل دولة تصميمها فوق تصميم التطبيق.
+  static const _looks = {'studio', 'bars', 'mapLook', 'deliveryLook'};
 
   /// صفحات قيمتها مشتركة وإن كان فيها ما يخص عناصر الدولة (منح شارة لمستخدم مثلاً).
   static const _mixed = {'badges', 'ids', 'pushSettings'};
@@ -48,14 +51,14 @@ class AdminNode {
   bool _allowed(AdminSession s) => !s.scoped || permissions.isEmpty ? _open(s) : _openInCountry(s) || needsCountry(s);
 
   bool _openInCountry(AdminSession s) {
-    if (id == 'studio' || id == 'bars') return s.can('countries.design');
+    if (_looks.contains(id)) return s.can('countries.design');
     if (permission == '#app') return _open(s);
     if (_env.contains(id)) return s.country.isNotEmpty && s.canAny(permissions);
     return permissions.any((p) => PermissionCatalog.scoped.contains(p) && s.can(p));
   }
 
   /// صفحة تُضبط لكل دولة وحدها، ومديرها لم يختر الدولة بعد.
-  bool needsCountry(AdminSession s) => s.scoped && s.country.isEmpty && (id == 'studio' || id == 'bars' ? s.can('countries.design') : _env.contains(id) && permissions.any(s.profile!.envPermissions.contains));
+  bool needsCountry(AdminSession s) => s.scoped && s.country.isEmpty && (_looks.contains(id) ? s.can('countries.design') : _env.contains(id) && permissions.any(s.profile!.envPermissions.contains));
 
   /// داخل دولة: هل يصل التعديل هنا إلى كل الدول؟
   bool sharedIn(AdminSession s) => s.country.isNotEmpty && !s.scoped && permissions.isNotEmpty && permission != '#app' && (_mixed.contains(id) || !_openInCountry(s));

@@ -886,6 +886,7 @@ class DriverJobCard extends StatelessWidget {
               if (job['offeredToMe'] == true) TagChip('معروض عليك الآن لأنك الأقرب', icon: Icons.bolt_rounded, color: p.success),
               TagChip(serviceLabel(service), icon: serviceIcon(service)),
               if (job['fromMeKm'] != null) TagChip('يبعد ${job['fromMeKm']} كم', icon: Icons.near_me_rounded, color: p.gold),
+              if (job['needsCode'] != true && job['needsPhotos'] == true) const TagChip('التسليم بصور', icon: Icons.photo_camera_rounded),
               if (job['needsCode'] == true) TagChip(job['needsPhotos'] != false ? 'التسليم برمز وصور' : service == 'ride' ? 'برمز من الراكب' : 'الاستلام والتسليم برمز', icon: Icons.pin_rounded),
             ]),
             const SizedBox(height: 8)],
@@ -959,12 +960,14 @@ class _MyTripsTab extends StatelessWidget {
   Future<void> _advance(BuildContext context, Map<String, dynamic> j, String next) async {
     final id = j['id'].toString();
     final pickedUp = next == 'onTheWay';
-    if (j['needsCode'] == true) {
+    final code = j['needsCode'] == true;
+    if (code || j['needsPhotos'] == true) {
       final ok = await showHandoverSheet(
         context,
         st,
         pickup: pickedUp,
         ride: j['service'] == 'ride',
+        code: code,
         photos: j['needsPhotos'] != false,
         cart: j['cart'] is Map ? j['cart'] as Map : null,
         onSubmit: (proof) => ps.setJobStatus(id, next, code: proof.code, photos: proof.photos, receipt: proof.receipt),
@@ -1010,7 +1013,7 @@ class _MyTripsTab extends StatelessWidget {
           busy: busy,
           onPressed: () => _advance(context, j, 'onTheWay'),
           icon: code ? Icons.pin_rounded : Icons.local_shipping_rounded,
-          label: code ? (ride ? 'ابدأ المشوار برمز الراكب' : 'استلام الطلبية بالرمز') : 'استلمت العميل — في الطريق',
+          label: code ? (ride ? 'ابدأ المشوار برمز الراكب' : 'استلام الطلبية بالرمز') : ride ? 'استلمت العميل — في الطريق' : 'استلمت الطلبية — في الطريق',
         ),
       'onTheWay' => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           BusyButton(

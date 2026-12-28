@@ -12,7 +12,7 @@ const spot = { lat: 15.5, lng: 32.5, accuracy: 5, label: 'الخرطوم' };
 
 test('الطرق لكل دولة: بصلاحيتها وتأكيد كلمة المرور، ولا يُنشر رقم الحساب', async () => {
   const base = (await call('GET', '/api/config')).data.control.paymentMethods;
-  assert.deepEqual(base.map((m) => m.id), ['paypal', 'cash']);
+  assert.deepEqual(base.map((m) => m.id), ['paypal', 'support', 'cash']);
   const owner = await S.owner();
   const sd = { 'x-admin-country': 'SD' };
   assert.equal((await call('PUT', path, { items: [cash, bank] }, await S.makeAdmin('pay1', ['payments.view']), sd)).status, 403);
@@ -25,7 +25,7 @@ test('الطرق لكل دولة: بصلاحيتها وتأكيد كلمة ال�
   const shown = (await call('GET', '/api/config?country=SD')).data.control.paymentMethods;
   assert.deepEqual(shown.map((m) => m.label), ['نقداً', 'بنكك']);
   assert.ok(!JSON.stringify(shown).includes('1234567'));
-  assert.deepEqual((await call('GET', '/api/config')).data.control.paymentMethods.map((m) => m.id), ['paypal', 'cash'], 'السعودية كما هي');
+  assert.deepEqual((await call('GET', '/api/config')).data.control.paymentMethods.map((m) => m.id), ['paypal', 'support', 'cash'], 'السعودية كما هي');
 });
 
 test('شحن بالتحويل: السعر من الخادم، والعملات بعد القبول ومرة واحدة', async () => {
@@ -72,4 +72,41 @@ test('طريقة دفع المشوار من طرق دولة صاحبه، وال�
   const m = (await call('GET', '/api/topups', undefined, u.token)).data.methods[0];
   assert.deepEqual([(await ride('pr1', {})).data.request.paymentMethod, (await ride('pr2', { paymentMethod: m.id })).data.request.paymentLabel], ['cash', 'بنكك']);
   assert.equal((await ride('pr3', { paymentMethod: 'paypal' })).status, 400);
+});
+
+test('الشحن عبر الدعم الفني: طلب المستخدم في محادثته، والإضافة بصلاحيتها ومرة واحدة لكل إيصال', async () => {
+  const u = await S.loginUser('+966501112233');
+  const coins = Number(Object.keys(store.packages)[0]);
+  assert.equal((await call('POST', '/api/support/topup', { coins })).status, 401);
+  assert.equal((await call('POST', '/api/support/topup', { coins: 3 }, u.token)).status, 400);
+  const asked = await call('POST', '/api/support/topup', { coins, sar: 1 }, u.token);
+  assert.equal(asked.status, 201, JSON.stringify(asked.data));
+  const t = asked.data.ticket;
+  assert.deepEqual([t.want.coins, t.category, t.ref.kind], [coins, 'payment', 'coins']);
+  assert.ok(t.want.sar > 1, 'السعر من الخادم');
+  assert.equal((await call('POST', '/api/support/topup', { coins }, u.token)).data.ticket.id, t.id, 'المحادثة نفسها');
+  const sd = await S.loginUser('+249912345670');
+  const closed = await call('POST', '/api/support/topup', { coins }, sd.token);
+  assert.equal(closed.status, 403, 'السودان خصص طرقه بلا شحن الدعم');
+
+  const path2 = `/api/admin/support/${t.id}/topup`;
+  const body = { coins, reference: 'RC-778' };
+  assert.equal((await call('POST', path2, body, u.token)).status, 401);
+  assert.equal((await call('POST', path2, body, await S.makeAdmin('sup1', ['support.chat', 'support.view']))).status, 403);
+  assert.equal((await call('POST', path2, body, await S.makeAdmin('sup2', ['support.topup'], { limits: { countries: ['SD'] } }))).status, 403);
+  assert.equal((await call('POST', path2, body, await S.makeAdmin('sup3', ['support.topup'], { limits: { support: ['listing'] } }))).status, 404, 'قسم دعم آخر');
+  assert.equal((await call('POST', path2, body, await S.makeAdmin('sup4', ['support.topup'], { limits: { coinsPerGrant: 1 } }))).status, 429, 'حد المنح يسري');
+  const agent = await S.makeAdmin('sup5', ['support.topup', 'support.view']);
+  assert.equal((await call('POST', path2, body, S.aged(agent))).status, 428);
+  assert.equal((await call('POST', path2, { ...body, reference: '1' }, agent)).status, 400);
+  const sum = () => store.grants.filter((g) => g.userId === u.userId).reduce((n, g) => n + g.coins, 0);
+  const before = sum();
+  const done = await call('POST', path2, body, agent);
+  assert.equal(done.status, 201, JSON.stringify(done.data));
+  assert.equal(sum(), before + coins);
+  assert.equal((await call('POST', path2, { ...body, reference: 'rc 778' }, agent)).status, 409, 'الإيصال نفسه');
+  assert.equal(sum(), before + coins);
+  assert.equal(store.support[t.id].want, undefined);
+  const row = require('../db_schema').TABLES.topups.rows(store).find((r) => r.id === done.data.topup.id);
+  assert.deepEqual([row.ticket_id, row.status, Boolean(row.wallet_entry_id)], [t.id, 'approved', true]);
 });

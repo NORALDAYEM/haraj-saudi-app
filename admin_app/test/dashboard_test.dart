@@ -20,6 +20,8 @@ import 'package:haraj_admin/pages/market.dart';
 import 'package:haraj_admin/pages/studio.dart';
 import 'package:haraj_admin/pages/requests.dart';
 import 'package:haraj_admin/pages/users.dart';
+import 'package:haraj_admin/nav.dart';
+import 'package:haraj_admin/sections.dart';
 import 'package:haraj_admin/session.dart';
 import 'package:haraj_admin/ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -209,7 +211,7 @@ void main() {
 
   testWidgets('قسم الشريطين بلا تداخل على الجوال الضيق', (t) async {
     for (final (w, scale, name) in [(390.0, 1.0, 'bars'), (320.0, 1.3, 'bars_small')]) {
-      await _pump(t, DesignStudioPage(key: UniqueKey(), session: _session(), bars: true), width: w, height: 2600, scale: scale);
+      await _pump(t, DesignStudioPage(key: UniqueKey(), session: _session(), part: 'bars'), width: w, height: 2600, scale: scale);
       expect(t.takeException(), isNull);
       await _save(t, name);
       await t.tap(find.text('الأيقونات').first);
@@ -224,6 +226,19 @@ void main() {
       expect(t.takeException(), isNull);
       await _save(t, '${name}_user');
       expect(find.text('تعديل كلمات الترحيب'), findsOneWidget);
+    }
+  });
+
+  testWidgets('قسم الخرائط وشاشات التوصيل: كل صفحاته بلا تداخل على الجوال الضيق', (t) async {
+    for (final (w, scale, size) in [(390.0, 1.0, ''), (320.0, 1.3, '_small')]) {
+      for (final id in ['mapLook', 'deliveryLook', 'deliveryOrder', 'deliveryCodes']) {
+        final node = [for (final g in adminTree) for (final p in g.leaves(_session())) if (p.last.id == id) p.last].single;
+        await _pump(t, NodeView(key: UniqueKey(), node: node, session: _session()), width: w, height: 1500, scale: scale);
+        expect(t.takeException(), isNull, reason: '$id $w');
+        final must = {'mapLook': 'أشكال جاهزة', 'deliveryLook': 'أشكال جاهزة', 'deliveryOrder': 'أزرار الخرائط', 'deliveryCodes': 'خطوات الرمز'}[id]!;
+        expect(find.textContaining(must), findsWidgets, reason: id);
+        await _save(t, '$id$size');
+      }
     }
   });
 

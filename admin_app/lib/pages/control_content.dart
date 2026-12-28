@@ -397,10 +397,13 @@ class _LookEditorState extends State<_LookEditor> {
 
 class LayoutsPage extends StatelessWidget {
   final AdminSession session;
-  const LayoutsPage({super.key, required this.session});
+
+  /// قوائم الخرائط والتوصيل وحدها، في قسمها. وفي «ترتيب الشاشات» بقية القوائم.
+  final bool delivery;
+  const LayoutsPage({super.key, required this.session, this.delivery = false});
 
   @override
-  Widget build(BuildContext context) => _OrderPage(session: session, options: false);
+  Widget build(BuildContext context) => _OrderPage(session: session, options: false, delivery: delivery);
 }
 
 class OptionsPage extends StatelessWidget {
@@ -415,7 +418,8 @@ class OptionsPage extends StatelessWidget {
 class _OrderPage extends StatefulWidget {
   final AdminSession session;
   final bool options;
-  const _OrderPage({required this.session, required this.options});
+  final bool delivery;
+  const _OrderPage({required this.session, required this.options, this.delivery = false});
 
   @override
   State<_OrderPage> createState() => _OrderPageState();
@@ -424,7 +428,8 @@ class _OrderPage extends StatefulWidget {
 class _OrderPageState extends State<_OrderPage> {
   List<Map<String, dynamic>>? _lists;
   final Map<String, List<Map<String, dynamic>>> _draft = {};
-  late String _id = NavArgs.of('layouts', 'id') ?? '';
+  late String _id = NavArgs.of(widget.delivery ? 'deliveryOrder' : 'layouts', 'id') ?? '';
+  static const _deliveryLists = {'map.buttons', 'track.sections', 'ride.sections', 'job.parts', 'trip.parts'};
   String? _error;
   bool _busy = false;
   int _newSeq = 0;
@@ -445,7 +450,12 @@ class _OrderPageState extends State<_OrderPage> {
       final d = await widget.session.guard(() => widget.session.api.get(_path));
       if (!mounted) return;
       setState(() {
-        _lists = asMapList(d[_opt ? 'lists' : 'layouts']);
+        final all = asMapList(d[_opt ? 'lists' : 'layouts']);
+        _lists = _opt
+            ? all
+            : widget.delivery
+                ? [for (final id in _deliveryLists) ...all.where((l) => l['id'] == id)]
+                : [for (final l in all) if (!_deliveryLists.contains(l['id'])) l];
         if (!_lists!.any((l) => l['id'] == _id)) _id = _lists!.isEmpty ? '' : '${_lists!.first['id']}';
         _draft.removeWhere((k, _) => !_lists!.any((l) => l['id'] == k));
       });
@@ -547,7 +557,7 @@ class _OrderPageState extends State<_OrderPage> {
   /// الشاشة التي يظهر فيها ترتيب القائمة المفتوحة.
   String? get _previewFocus => _opt
       ? null
-      : const {'home.sections': 'app', 'nav.tabs': 'bottomNav', 'profile.tiles': 'profileTiles', 'profile.menu': 'profile', 'track.sections': 'track', 'ride.sections': 'ride', 'job.parts': 'driverJob', 'trip.parts': 'orders', 'login.sections': 'login', 'login.quick': 'login', 'auction.sections': 'auctionPage'}[_id];
+      : const {'home.sections': 'app', 'nav.tabs': 'bottomNav', 'profile.tiles': 'profileTiles', 'profile.menu': 'profile', 'track.sections': 'track', 'ride.sections': 'ride', 'map.buttons': 'map', 'job.parts': 'driverJob', 'trip.parts': 'orders', 'login.sections': 'login', 'login.quick': 'login', 'auction.sections': 'auctionPage'}[_id];
 
   int _saves = 0;
 

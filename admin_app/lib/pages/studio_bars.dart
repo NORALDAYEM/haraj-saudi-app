@@ -65,6 +65,13 @@ List<Map<String, dynamic>> splitBars(List<Map<String, dynamic>> groups, {require
   ];
 }
 
+/// خانات قسم واحد من الاستوديو. كل خانة تظهر في قسم واحد فقط.
+List<Map<String, dynamic>> studioPart(List<Map<String, dynamic>> groups, String part) {
+  const own = ['map', 'rides'];
+  if (own.contains(part)) return [for (final g in groups) if (g['id'] == part) g];
+  return splitBars([for (final g in groups) if (!own.contains(g['id'])) g], bars: part == 'bars');
+}
+
 /// أشكال جاهزة تملأ الخانات دفعة واحدة، وتُعدّل بعدها كما تريد. ما لا يُذكر هنا من [_look] يعود لأساسه.
 const barPresets = <String, Map<String, Map<String, Object>>>{
   'bars_nav': {
@@ -93,16 +100,32 @@ const barPresets = <String, Map<String, Map<String, Object>>>{
     'الاسم في الوسط': {'pillLayout': 'center', 'pillHelloMode': 'time', 'pillBellBox': 'circle', 'pillBell': 20},
     'معكوس': {'pillLayout': 'mirror', 'pillBellBox': 'circle', 'pillBell': 20},
   },
+  'map': {
+    'دائري أبيض': {},
+    'كبير واضح': {'mapBtn': 58, 'mapBtnIcon': 30, 'mapBtnGap': 12, 'mapBtnShadow': 8},
+    'مربع بإطار': {'mapBtnRadius': 12, 'mapBtnLine': 1.5, 'mapBtnShadow': 0},
+    'كحلي': {'mapBtnBg': '#0F2A4A', 'mapBtnInk': '#FFFFFF', 'mapBtnRadius': 16, 'mapBtnShadow': 6},
+    'شفاف خفيف': {'mapBtnClear': 0.7, 'mapBtnShadow': 0, 'mapBtnLine': 1, 'mapBtn': 44},
+  },
+  'rides': {
+    'المعتاد': {},
+    'خريطة أوسع': {'trackOpen': 30, 'ridePanel': 220, 'trackGap': 8, 'jobMap': 55},
+    'خط كبير وواضح': {'trackCode': 40, 'trackHeadText': 1.25, 'trackName': 1.25, 'trackPrice': 1.25, 'jobPrice': 34, 'trackStep': 8, 'routeWidth': 8},
+    'زوايا مربعة': {'panelRadius': 8, 'rideCardRadius': 8, 'rideWhereRadius': 8},
+    'مختصر': {'trackOpen': 36, 'trackGap': 6, 'trackFace': 22, 'trackCode': 24, 'rideCardPad': 6, 'jobPad': 8},
+  },
 };
 const _look = {
   'bars_nav': ['Skin', 'Shape', 'Corner', 'Tile', 'Bg1', 'Bg2', 'Opacity', 'Blur', 'Sheen', 'Depth', 'Shadow', 'GlowInk', 'Move', 'BareStyle', 'BareLift'],
   'bars_top': ['Skin', 'Shape', 'Corner', 'Bg1', 'Bg2', 'Opacity', 'Blur', 'Sheen', 'Depth', 'Shadow', 'GlowInk'],
+  'map': ['', 'Icon', 'Bg', 'Ink', 'Radius', 'Gap', 'Shadow', 'Clear', 'Line'],
+  'rides': ['trackOpen', 'trackGap', 'trackCode', 'trackHeadText', 'trackName', 'trackPrice', 'trackStep', 'trackFace', 'ridePanel', 'rideCardRadius', 'rideWhereRadius', 'rideCardPad', 'jobMap', 'jobPrice', 'jobPad', 'routeWidth', 'panelRadius'],
   'bars_user': ['Layout', 'Avatar', 'AvatarRound', 'AvatarRing', 'AvatarGlow', 'HelloShow', 'HelloMode', 'Hello', 'NameMode', 'Name', 'Bell', 'BellBox', 'CoinsRound', 'CoinsDepth', 'CoinsGlow', 'CoinsShort'],
 };
 
 /// قيم الشكل الجاهز كاملة: مفتاح الخانة ← القيمة، أو null لأساسها.
 Map<String, Object?> presetValues(String group, String name) {
   final set = barPresets[group]![name]!;
-  final bar = switch (group) { 'bars_nav' => 'nav', 'bars_user' => 'pill', _ => 'top' };
+  final bar = switch (group) { 'bars_nav' => 'nav', 'bars_user' => 'pill', 'map' => 'mapBtn', 'rides' => '', _ => 'top' };
   return {for (final k in _look[group]!) 'fine.$bar$k': set['$bar$k']};
 }

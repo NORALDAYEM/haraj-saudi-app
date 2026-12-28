@@ -260,3 +260,61 @@ test('live location: required for drivers, and every party tracks only what conc
   await call('PUT', '/api/admin/control', { changes: { 'rides.liveRequired': true, 'rides.partiesTrack': true } }, owner);
   await online({ online: false });
 });
+
+test('codes: each service and step can be switched off, and staff can cancel or renew one order', async () => {
+  const set = (changes) => call('PUT', '/api/admin/control', { changes }, owner);
+  const driver = await driverAt('+966556390001', 27.5, 41.7);
+  const sender = await loginUser('+966556390002', 'مرسل');
+  const proof = await upload(driver.token);
+  const photo = await upload(sender.token);
+  const make = async (id) => {
+    const r = await call('POST', '/api/requests/shipping', {
+      id, service: 'parcel', vehicle: 'pickup', pickup: { lat: 27.5, lng: 41.7 }, dropoff: { lat: 27.6, lng: 41.8 },
+      parcel: { contents: 'كتب', photos: [photo], declared: true, recipientName: 'مستلم', recipientPhone: '0556390009' },
+    }, sender.token);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal((await call('POST', `/api/partner/jobs/${id}/accept`, {}, driver.token)).status, 200);
+    return store.shippingRequests[id];
+  };
+  const job = async (id) => (await call('GET', '/api/partner/jobs', undefined, driver.token)).data.mine.find((x) => x.id === id);
+
+  // التسليم فقط: الاستلام بالصور، والتسليم برمزه.
+  assert.equal((await set({ 'rides.codeSteps': 'delivery' })).status, 200);
+  const a = await make('code-0001');
+  assert.deepEqual([a.pickupCode, a.deliveryCode.length], [null, 4]);
+  assert.deepEqual([(await job('code-0001')).needsCode, (await job('code-0001')).needsPhotos], [false, true]);
+  assert.equal((await step('code-0001', { status: 'onTheWay' }, driver.token)).data.code, 'HANDOVER_PHOTOS');
+  assert.equal((await step('code-0001', { status: 'onTheWay', photos: [proof] }, driver.token)).status, 200);
+  assert.equal((await job('code-0001')).needsCode, true);
+  assert.equal((await step('code-0001', { status: 'delivered', photos: [proof] }, driver.token)).data.code, 'WRONG_CODE');
+  assert.equal((await step('code-0001', { status: 'delivered', code: a.deliveryCode, photos: [proof] }, driver.token)).status, 200);
+
+  // خدمة الطرود بلا رموز، وبلا صور إجبارية.
+  await set({ 'rides.codeSteps': 'both', 'rides.codesParcel': false, 'rides.handoverPhotos': false });
+  const b = await make('code-0002');
+  assert.deepEqual([b.pickupCode, b.deliveryCode], [null, null]);
+  await set({ 'rides.codesParcel': true, 'rides.handoverPhotos': true });
+  assert.equal((await step('code-0002', { status: 'onTheWay' }, driver.token)).status, 200, 'الطلب القائم يبقى على ما أُنشئ به');
+  assert.equal((await step('code-0002', { status: 'delivered' }, driver.token)).status, 200);
+
+  // إلغاء رموز طلب محدد ثم إصدار غيرها.
+  const c = await make('code-0003');
+  const old = c.pickupCode;
+  const path = '/api/admin/requests/shipping/code-0003/codes';
+  assert.equal((await call('POST', path, { on: false, reason: 'هاتف العميل مغلق' })).status, 401);
+  assert.equal((await call('POST', path, { on: false, reason: 'هاتف العميل مغلق' }, sender.token)).status, 401);
+  assert.equal((await call('POST', path, { on: false }, owner)).status, 400, 'السبب إلزامي');
+  const off = await call('POST', path, { on: false, reason: 'هاتف العميل مغلق' }, owner);
+  assert.equal(off.status, 200, JSON.stringify(off.data));
+  assert.deepEqual(off.data.request.codeSteps, { pickup: false, delivery: false });
+  assert.equal((await call('POST', path, { on: false, reason: 'مرة أخرى' }, owner)).status, 409);
+  const on = await call('POST', path, { on: true }, owner);
+  assert.equal(on.status, 200);
+  assert.ok(!('pickupCode' in on.data.request) && !JSON.stringify(on.data).includes(`"${c.pickupCode}"`), 'الرمز لا يظهر للمشرف');
+  if (old !== c.pickupCode) assert.equal((await step('code-0003', { status: 'onTheWay', code: old, photos: [proof] }, driver.token)).data.code, 'WRONG_CODE');
+  assert.equal((await step('code-0003', { status: 'onTheWay', code: c.pickupCode, photos: [proof] }, driver.token)).status, 200);
+  await call('POST', path, { on: false, reason: 'المستلم فقد الرمز' }, owner);
+  assert.equal((await step('code-0003', { status: 'delivered', photos: [proof] }, driver.token)).status, 200);
+  const mine = (await call('GET', '/api/requests/mine', undefined, sender.token)).data.shipping.find((r) => r.id === 'code-0003');
+  assert.ok(!('codesBy' in mine));
+});

@@ -6,7 +6,7 @@
 
 const { settingsOf, pageOf, countryNow } = require('./country_env');
 const scope = require('./admin_scope');
-const { createHandover } = require('./handover');
+const { createHandover, newCodes } = require('./handover');
 const { own } = require('./safe');
 const { createAdminGuard } = require('./admin_guard');
 const { createAccounts } = require('./accounts');
@@ -104,6 +104,7 @@ const PERMISSIONS = {
   'support.view': 'عرض دردشات الدعم الفني فقط بدون رد',
   'reports.view': 'عرض البلاغات والشكاوى فقط',
   'payments.resolve': 'مراجعة المدفوعات وطلبات الشحن بالتحويل (حساس)',
+  'support.topup': 'شحن العملات من محادثة الدعم بعد استلام المبلغ (حساس)',
   'payments.methods': 'طرق الدفع وأرقام حسابات التحويل لكل دولة (حساس)',
   'packages.edit': 'باقات شحن العملات وأسعارها (حساس)',
   'categories.edit': 'الأقسام الرئيسية والفرعية: إضافتها وترتيبها وإخفاؤها',
@@ -194,7 +195,7 @@ const PERMISSION_GROUPS = {
   'السوق والإعلانات': ['listings.view', 'listings.manage', 'listings.restore', 'listings.notes', 'listings.feature', 'listings.edit', 'listings.price', 'listings.delete', 'auctions.bidders', 'auctions.cancel', 'auctions.tune', 'comments.moderate', 'comments.restore', 'comments.delete', 'jobs.manage', 'jobs.restore', 'jobs.feature', 'jobs.delete', 'cvs.view', 'cvs.manage', 'categories.edit', 'fields.edit'],
   'المشاوير والطلبات': ['requests.view', 'requests.manage', 'requests.price', 'requests.assign', 'users.location', 'ridePricing.edit', 'dues.settle'],
   'الدعم والبلاغات': ['support.view', 'support.chat', 'support.close', 'reports.view', 'reports.manage', 'chats.monitor'],
-  'المال والمتاجر': ['payments.view', 'payments.resolve', 'payments.methods', 'pricing.edit', 'packages.edit', 'coins.grant', 'coins.deduct', 'coins.refund', 'store.manage', 'store.delete', 'ids.manage', 'ids.grant'],
+  'المال والمتاجر': ['payments.view', 'payments.resolve', 'support.topup', 'payments.methods', 'pricing.edit', 'packages.edit', 'coins.grant', 'coins.deduct', 'coins.refund', 'store.manage', 'store.delete', 'ids.manage', 'ids.grant'],
   'الإشعارات والرسائل': ['notifications.send', 'notifications.broadcast', 'push.manage', 'push.test', 'sounds.manage', 'sounds.tones', 'popups.manage', 'popups.delete', 'messages.edit'],
   'التحكم بالتطبيق': ['features.toggle', 'actions.listings', 'actions.social', 'actions.account', 'actions.jobs', 'actions.service', 'settings.edit', 'app.critical', 'limits.manage', 'privacy.tune', 'options.edit', 'control.history', 'control.rollback', 'control.schedule', 'control.export', 'control.transfer', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage', 'updates.auto', 'versions.build'],
   'المحتوى والتصميم': ['appearance.edit', 'appearance.fonts', 'appearance.icons', 'appearance.buttons', 'appearance.home', 'appearance.listings', 'appearance.profile', 'appearance.chats', 'appearance.pages', 'appearance.login', 'themes.manage', 'themes.default', 'themes.delete', 'layout.edit', 'tiles.edit', 'ads.boards', 'content.edit', 'texts.edit', 'geo.edit'],
@@ -210,7 +211,7 @@ const SENSITIVE_PERMISSIONS = ['admins.manage', 'keys.manage', 'keys.view', 'use
   'pricing.edit', 'ridePricing.edit', 'app.critical', 'control.transfer', 'security.tune', 'dues.settle', 'ids.grant', 'notifications.broadcast', 'cvs.view', 'users.sessions',
   'users.password', 'users.create', 'partners.create', 'users.dossier', 'listings.delete', 'jobs.delete', 'payments.resolve', 'packages.edit', 'control.rollback', 'versions.build', 'storage.delete', 'storage.backup', 'moderators.manage',
   'kyc.documents', 'kyc.revoke', 'partners.documents', 'updates.auto', 'adminApp.security', 'adminApp.devices', 'countries.block', 'adminApp.updates', 'monitor.security', 'monitor.block', 'monitor.abuse', 'monitor.tune',
-  'coins.refund', 'database.browse', 'database.design', 'database.mirror', 'payments.methods'];
+  'coins.refund', 'database.browse', 'database.design', 'database.mirror', 'payments.methods', 'support.topup'];
 // نسخة الصلاحيات الحالية: ما يُحفظ بها لا تُضاف إليه صلاحيات ضمنية.
 const PERMS_VERSION = 9;
 
@@ -423,7 +424,6 @@ const {
   RIDE_SERVICES,
   SERVICE_VEHICLES,
   sanitizeParcel,
-  newHandoverCode,
   serviceOf,
 } = require('./ride_pricing');
 const appearanceSchema = require('./appearance_schema');
@@ -2341,9 +2341,21 @@ function registerAdminAndRequestRoutes(app, deps) {
       const g = store.grants[i];
       // الدفتر مرتب زمنياً، فنتوقف عند أول قيد من يوم سابق.
       if (day(Date.parse(g.recordedAt)) < today) break;
-      if (g.type === 'ADMIN_GRANT' && g.by === username) sum += Number(g.coins) || 0;
+      if ((g.type === 'ADMIN_GRANT' || g.source === 'support') && g.by === username) sum += Number(g.coins) || 0;
     }
     return sum;
+  }
+  /** ما يمنع هذا الحساب من إضافة عملات لمستخدم: نفسه، أو حد المرة، أو حد اليوم. null إن كان مسموحاً. */
+  function grantBlocked(admin, userId, coins) {
+    if (admin.role === 'owner') return null;
+    if (admin.userId === userId) return { status: 403, error: 'لا يمكنك منح نفسك عملات.', code: 'FORBIDDEN' };
+    const { coinsPerGrant = 0, coinsPerDay = 0 } = admin.limits || {};
+    if (coinsPerGrant > 0 && coins > coinsPerGrant) return { status: 429, error: `أقصى منحة مسموحة لك ${coinsPerGrant} عملة.`, code: 'GRANT_LIMIT', limit: coinsPerGrant, used: 0 };
+    if (coinsPerDay > 0) {
+      const used = grantedToday(admin.username);
+      if (used + coins > coinsPerDay) return { status: 429, error: `حدك اليومي للمنح ${coinsPerDay} عملة، واستخدمت منه ${used}.`, code: 'GRANT_LIMIT', limit: coinsPerDay, used };
+    }
+    return null;
   }
 
   app.post('/api/admin/grants', requirePerm('coins.grant', 'coins.deduct'), requireReauth, (req, res) => {
@@ -2361,18 +2373,10 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (coins === null || !Number.isInteger(coins) || coins === 0) {
       return res.status(400).json({ error: 'coins must be a non-zero integer.', code: 'INVALID_INPUT' });
     }
-    if (coins > 0 && req.admin.role !== 'owner') {
-      if (req.admin.userId === userId) return forbidden(res, 'لا يمكنك منح نفسك عملات.');
-      const { coinsPerGrant = 0, coinsPerDay = 0 } = req.admin.limits || {};
-      if (coinsPerGrant > 0 && coins > coinsPerGrant) {
-        return res.status(429).json({ error: `أقصى منحة مسموحة لك ${coinsPerGrant} عملة.`, code: 'GRANT_LIMIT', limit: coinsPerGrant, used: 0 });
-      }
-      if (coinsPerDay > 0) {
-        const used = grantedToday(req.admin.username);
-        if (used + coins > coinsPerDay) {
-          return res.status(429).json({ error: `حدك اليومي للمنح ${coinsPerDay} عملة، واستخدمت منه ${used}.`, code: 'GRANT_LIMIT', limit: coinsPerDay, used });
-        }
-      }
+    const blocked = coins > 0 ? grantBlocked(req.admin, userId, coins) : null;
+    if (blocked) {
+      const { status, ...why } = blocked;
+      return res.status(status).json(why);
     }
     const entry = wallet.add({
       type: coins > 0 ? 'ADMIN_GRANT' : 'ADMIN_DEDUCT',
@@ -2686,7 +2690,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   // ─────────────────────── طلبات الشراء والشحن ───────────────────────
 
   const handover = createHandover({ store, saveStore, control, notify, moderatorOf, hasPerm, inScope, normalizePhone: deps.normalizePhone, userIdForPhone: deps.userIdForPhone, serviceOf });
-  handover.register(app, { requireAppKey, requireUser, requirePerm, audit, adminRequestView });
+  handover.register(app, { requireAppKey, requireUser, requirePerm, requireReauth, audit, adminRequestView });
 
   // تُحمَّل هنا لأن blocks.js يعتمد على هذا الملف.
   const business = require('./business_store').createBusinessStore({ store, saveStore, control, notify });
@@ -2767,8 +2771,7 @@ function registerAdminAndRequestRoutes(app, deps) {
         parcel,
         // الطرود ونقل العفش: كود الاستلام يُعطى للمندوب عند استلام الطلبية، وكود التسليم عند المستلم.
         // المشوار: رمز الركوب ورمز الوصول مع الراكب.
-        pickupCode: service === 'ride' && !control.get('rides.rideCodes') ? null : newHandoverCode(),
-        deliveryCode: service === 'ride' && !control.get('rides.rideCodes') ? null : newHandoverCode(),
+        ...newCodes(control, service),
         pickupPhotos: [],
         deliveryPhotos: [],
         vehicle,
@@ -2879,6 +2882,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     // الأكواد سرية بين المرسل والمستلم والسائق، ولا تظهر في لوحة الإدارة.
     const { pickupCode, deliveryCode, ...out } = r;
     out.hasCodes = Boolean(pickupCode || deliveryCode);
+    out.codeSteps = { pickup: Boolean(pickupCode), delivery: Boolean(deliveryCode) };
     // من يدير الطلبات يحتاج رقم التواصل للتنسيق؛ المشاهد فقط يراه مُقنَّعاً.
     const manage = hasPerm(admin, 'requests.manage');
     if (!manage && !hasPerm(admin, 'users.location')) delete out.track;
@@ -3113,7 +3117,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     return m ? splitPerms(m, m.permissions).permissions : [];
   };
 
-  return { tests, systemInfo, accounts, alertsFor, digitsOf, addPaymentReview, moderatorOf, mustChangePassword, PASSWORD_CHANGE_REQUIRED, requirePerm, requireUser, optionalUser, audit, notify, wallet, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, guard, actorCan, setBanned, endSessions, forbidden, scopeOf, inScope, countries, sessionUser, screenOwner, phoneMatches, adminRequestView, handover, push, sounds, business, cart, supportCats };
+  return { grantBlocked, tests, systemInfo, accounts, alertsFor, digitsOf, addPaymentReview, moderatorOf, mustChangePassword, PASSWORD_CHANGE_REQUIRED, requirePerm, requireUser, optionalUser, audit, notify, wallet, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, guard, actorCan, setBanned, endSessions, forbidden, scopeOf, inScope, countries, sessionUser, screenOwner, phoneMatches, adminRequestView, handover, push, sounds, business, cart, supportCats };
 }
 
 module.exports = {

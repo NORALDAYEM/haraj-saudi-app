@@ -7,7 +7,8 @@ const { isBlocked, BLOCKED_ERROR } = require('./blocks');
 const { pickMethod } = require('./payment_methods');
 const { cartSection } = require('./control_content');
 const { pickOptions } = require('./business_store');
-const { pricingOf, quote, newHandoverCode } = require('./ride_pricing');
+const { pricingOf, quote } = require('./ride_pricing');
+const { newCodes } = require('./handover');
 
 const CART_STATUSES = ['pending', 'accepted', 'ready', 'delivered', 'rejected', 'cancelled'];
 // ما يستطيعه البائع من كل حالة. المشتري يلغي قبل القبول فقط.
@@ -56,7 +57,7 @@ function createCartOrders({ store, saveStore, control, notify, geo, str, busines
       id: `dl_${o.id.slice(0, 56)}${o.calls > 1 ? `_${o.calls}` : ''}`, kind: 'shipping', cartOrderId: o.id, sellerId: o.sellerId, sellerName: o.sellerName, goodsTotal: o.total,
       userId: o.userId, userName: o.userName, phone: o.phone, contactPhone: o.phone, createdAt: at, updatedAt: at, listingId: null,
       itemTitle: `${o.sellerName || 'طلب'}: ${summary(o)}`.slice(0, 150), service: 'delivery', parcel: null,
-      pickupCode: newHandoverCode(), deliveryCode: newHandoverCode(), pickupPhotos: [], deliveryPhotos: [],
+      ...newCodes(control, 'delivery'), pickupPhotos: [], deliveryPhotos: [],
       vehicle: c.vehicle, pickup: c.pickup, pickupLabel: o.sellerName || '', dropoff: o.location, dropoffLabel: o.address,
       // السعر وافق عليه المشتري عند الطلب، فلا يعدّله المندوب.
       distanceKm: c.km, estimatedCost: c.fee, priceMin: c.fee, priceMax: c.fee, commissionPercent: c.commissionPercent, paymentMethod: o.paymentMethod || 'cash', paymentLabel: o.paymentLabel || '',
