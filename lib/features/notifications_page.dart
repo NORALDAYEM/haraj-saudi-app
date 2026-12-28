@@ -1,3 +1,4 @@
+import 'business/debts_page.dart';
 import '../core/ui_text.dart';
 import '../core/app_icons.dart';
 
@@ -190,6 +191,7 @@ IconData noticeIcon(String kind) => switch (kind) {
       'wallet' => Icons.monetization_on_rounded,
       'cart' => Icons.shopping_bag_rounded,
       'request' || 'purchase' || 'shipping' => Icons.local_shipping_rounded,
+      'debt' => Icons.menu_book_rounded,
       'partner' => Icons.business_center_rounded,
       'staff' => Icons.badge_rounded,
       'profile' => Icons.badge_rounded,
@@ -223,6 +225,8 @@ Future<void> Function()? notificationTarget(BuildContext context, HarajState st,
     // إشعار إصدار جديد: من حدّث فعلاً لا وجهة له.
     case 'update':
       return st.updateAvailable || st.updateRequired ? () => openUpdateDownload(context, st) : null;
+    case 'debt':
+      return go(() => DebtsPage(st, openId: id));
     case 'badge' || 'profile':
       return () async => openAppScreen(st, 'profile');
     case 'jobs':

@@ -18,6 +18,8 @@ import 'core/countries.dart';
 import 'core/custom_content.dart';
 import 'core/device_info.dart';
 import 'core/live_tracker.dart';
+import 'features/business/debts_page.dart';
+import 'features/business/finance_page.dart';
 import 'features/business/driver_tracking.dart';
 import 'features/product_grid.dart';
 import 'package:geolocator/geolocator.dart' show Position;
@@ -1863,6 +1865,8 @@ class HarajState extends ChangeNotifier with ListingFinder {
         'coins' => canTopUp,
         'store' || 'cosmetics' => enableCosmeticStore,
         'kyc' => kycEnabled,
+        'debts' => setting('store.debtsOn', true),
+        'finance' => setting('store.invoicesOn', true),
         // زر الوسط يتبع القسم المفتوح. خدمات القسم ووظائفه لا تظهر أصلاً إن أُوقفت.
         'add' => switch (main?.kind) { 'services' => true, 'jobs' => may('postJob'), _ => canPublish },
         'add_listing' => canPublish,
@@ -4533,6 +4537,10 @@ void openAppScreen(HarajState st, String screen) {
       page = () => BusinessModePage(st);
     case 'kyc':
       page = () => KycPage(st);
+    case 'debts':
+      page = () => DebtsPage(st);
+    case 'finance':
+      page = () => FinancePage(st);
     // تبويب أخفته الإدارة من الشريط يُفتح كصفحة مستقلة.
     case 'auctions' when !st.layoutIds('nav.tabs').contains('auctions'):
       page = () => AuctionsPage(st);

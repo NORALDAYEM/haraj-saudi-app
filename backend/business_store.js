@@ -146,7 +146,7 @@ function createBusinessStore({ store, saveStore, control, notify }) {
     };
   }
 
-  function register(app, { requireAppKey, requireUser, requirePerm, audit, inScope, phoneFor, normalizePhone, publicListing, photoUrl, geo }) {
+  function register(app, { requireAppKey, requireUser, requirePerm, audit, inScope, phoneFor, normalizePhone, publicListing, photoUrl, geo, userIdForPhone }) {
     const bad = (res, error, code = 'INVALID_INPUT', status = 400) => res.status(status).json({ error, code });
     /** يفتح متجراً لصاحبه أو لموظف له [perm] (أو أي صلاحية)، وإلا يرد بالرفض. */
     function enter(req, res, perm) {
@@ -158,7 +158,7 @@ function createBusinessStore({ store, saveStore, control, notify }) {
       return null;
     }
 
-    books.register(app, { requireAppKey, requireUser, enter, bad, normalizePhone, pickMethod });
+    books.register(app, { requireAppKey, requireUser, enter, bad, normalizePhone, pickMethod, userIdForPhone });
 
     // المتاجر التي أعمل فيها والدعوات التي وصلتني.
     app.get('/api/business', requireAppKey, requireUser, (req, res) => res.json({ ok: true, ...workOf(req.user) }));

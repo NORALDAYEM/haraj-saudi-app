@@ -183,7 +183,7 @@ class _StoreManagerPageState extends State<StoreManagerPage> {
             ('الأصناف', _items(context, d)),
             if (d.can('orders') || d.can('prices')) ('العمل والعروض', StoreHoursTab(m: m, store: d)),
             if (d.can('sales')) ('المبيعات والمخزون', StoreBooksTab(m: m, store: d)),
-            if (d.can('debts') && setting('store.debtsOn', true)) ('المديونيات', StoreDebtsTab(m: m, store: d)),
+            if (d.can('debts') && setting('store.debtsOn', true)) ('المديونيات', StoreDebtsTab(st: m.st, base: m.base, owner: d.owner)),
             if (d.can('sections')) ('الأقسام', _sections(context, d)),
             if (d.owner && d.staffOn) ('الموظفون', _staff(context, d)),
           ];

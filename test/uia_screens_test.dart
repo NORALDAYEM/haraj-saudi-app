@@ -8,6 +8,8 @@ import 'package:haraj_saudi_app/core/fine_look.dart';
 import 'package:haraj_saudi_app/core/remote_control.dart';
 import 'package:haraj_saudi_app/features/shared/uia_widgets.dart';
 import 'package:haraj_saudi_app/features/address_picker.dart';
+import 'package:haraj_saudi_app/features/business/debts_page.dart';
+import 'package:haraj_saudi_app/features/business/finance_page.dart';
 import 'package:haraj_saudi_app/features/business/order_alerts.dart';
 import 'package:haraj_saudi_app/features/cart.dart';
 import 'package:haraj_saudi_app/features/support_page.dart';
@@ -345,6 +347,9 @@ Map<String, Object> routes() => {
       '/api/screen/items': {'items': [{'id': 'l1', 'title': 'شاورما عربي دجاج', 'active': true, 'stock': 12}, {'id': 'l2', 'title': 'عصير برتقال طازج', 'active': false, 'stock': null}]},
       '/api/business/u1/books': booksView,
       '/api/business/u1/debts': debtsView,
+      '/api/me/debts': debtsView,
+      '/api/me/finance': financeView,
+      '/api/invoices/INV-2026-000001': {'invoice': invoiceOf(1, left: 500)},
       '/api/business/u1/board': boardView(device: false),
       '/api/business/u1/screens': {
         'max': 5,
@@ -413,14 +418,45 @@ final booksView = {
     {'id': 's2', 'at': '2026-12-28T09:00:00.000Z', 'by': {'name': 'هند'}, 'items': [{'title': 'ماء', 'qty': 3}], 'total': 3, 'paid': 3, 'credit': false, 'paymentLabel': 'نقداً عند الاستلام', 'status': 'returned'},
   ],
 };
+Map<String, Object?> invoiceOf(int n, {double left = 0, String status = 'issued'}) => {
+      'id': 'INV-2026-${'$n'.padLeft(6, '0')}', 'kind': 'sale', 'at': '2026-12-28T10:00:00.000Z', 'status': status, 'sellerId': 'u1', 'sellerName': 'مطعم البيت الشامي', 'buyerName': n.isOdd ? longName : '',
+      'items': [
+        {'listingId': 'l1', 'title': 'شاورما عربي دجاج', 'qty': 12, 'price': 17.5, 'total': 210, 'options': ['حجم كبير', 'زيادة ثوم']},
+        {'listingId': 'l2', 'title': 'طقم كنب تركي فاخر سبعة قطع مع طاولات خدمة بحالة ممتازة جداً', 'qty': 1, 'price': 1890.5, 'total': 1890.5},
+      ],
+      'subtotal': 2100.5, 'discount': 100.5, 'delivery': 0, 'total': 2000, 'paid': 2000 - left, 'left': left, 'paymentLabel': 'نقداً عند الاستلام', 'dueAt': left > 0 ? '2027-01-15' : '', 'paidAt': left > 0 ? '' : '2026-12-28T10:00:00.000Z',
+    };
+final financeView = {
+  'name': 'مطعم البيت الشامي',
+  'summary': {'sales': 128450.75, 'purchases': 940, 'received': 126610.25, 'spent': 940, 'owedToMe': 1840.5, 'iOwe': 730.5, 'units': 209, 'returned': 45},
+  'sold': [for (var i = 1; i < 40; i++) invoiceOf(i, left: i == 1 ? 500 : 0, status: i == 2 ? 'returned' : 'issued')],
+  'bought': [invoiceOf(90)],
+  'items': [{'id': 'l1', 'title': 'شاورما عربي دجاج', 'qty': 148, 'total': 2590}],
+  'debts': [
+    {'id': 'a', 'side': 'mine', 'name': 'سالم المطيري', 'type': 'debt', 'amount': 500, 'at': '2026-12-20T10:00:00.000Z', 'dueAt': '2027-01-15', 'left': 500, 'paidAt': '', 'invoiceNo': 'INV-2026-000001'},
+    {'id': 'b', 'side': 'owed', 'name': 'بقالة الحي', 'type': 'payment', 'amount': 90, 'at': '2026-12-22T10:00:00.000Z'},
+  ],
+};
 final debtsView = {
+  'owingTotal': 730.5,
+  'owing': [
+    {'id': 'w1', 'name': longName, 'link': 'pending', 'balance': 120, 'entries': [
+      {'id': 'x1', 'at': '2026-12-28T10:00:00.000Z', 'type': 'debt', 'amount': 120, 'status': 'done', 'saleId': 's', 'items': 'أرز بسمتي ×2، زيت ×1'},
+    ]},
+    {'id': 'w2', 'name': 'بقالة الحي', 'link': 'accepted', 'balance': 730.5, 'entries': [
+      {'id': 'x2', 'at': '2026-12-28T10:00:00.000Z', 'type': 'payment', 'amount': 50, 'status': 'pending', 'mine': true},
+      {'id': 'x3', 'at': '2026-12-20T10:00:00.000Z', 'type': 'debt', 'amount': 730.5, 'status': 'done', 'note': 'بضاعة'},
+    ]},
+  ],
   'total': 1840.5,
   'customers': [
-    {'id': 'd1', 'name': 'سالم المطيري', 'phone': '+966500000008', 'balance': 1840.5, 'entries': [
+    {'id': 'd1', 'name': 'سالم المطيري', 'phone': '+966500000008', 'link': 'accepted', 'waiting': 2, 'balance': 1840.5, 'entries': [
+      {'id': 'e3', 'at': '2026-12-28T11:00:00.000Z', 'type': 'payment', 'amount': 300, 'status': 'pending', 'fromDebtor': true, 'by': {'name': 'سالم'}},
+      {'id': 'e4', 'at': '2026-12-28T10:30:00.000Z', 'type': 'debt', 'amount': 90, 'dispute': {'note': 'لم آخذ هذا الصنف'}, 'by': {'name': 'هند'}},
       {'id': 'e2', 'at': '2026-12-28T10:00:00.000Z', 'type': 'payment', 'amount': 200, 'note': 'دفع عند الاستلام', 'by': {'name': 'هند'}},
       {'id': 'e1', 'at': '2026-12-20T10:00:00.000Z', 'type': 'debt', 'amount': 2040.5, 'saleId': 's1', 'by': {'name': longName}},
     ]},
-    {'id': 'd2', 'name': longName, 'phone': '', 'balance': -15, 'entries': []},
+    {'id': 'd2', 'name': longName, 'phone': '+966500000009', 'link': 'pending', 'balance': -15, 'entries': []},
     {'id': 'd3', 'name': 'هند', 'phone': '', 'balance': 0, 'entries': []},
   ],
 };
@@ -711,6 +747,24 @@ void main() {
     'manage_items': ((st) => StoreManagerPage(st, ownerId: 'u1'), null, 900),
     'manage_hours': ((st) => StoreManagerPage(st, ownerId: 'u1'), (t) => tapText(t, 'العمل والعروض'), 1700),
     'store_sales': ((st) => StoreManagerPage(st, ownerId: 'u1'), (t) => tapText(t, 'المبيعات والمخزون'), 1900),
+    'finance': ((st) => FinancePage(st), null, 1500),
+    'finance_debts': (
+      (st) => FinancePage(st),
+      (t) async {
+        await t.pumpAndSettle();
+        await t.ensureVisible(find.text('حركات الديون'));
+        await tapText(t, 'حركات الديون');
+      },
+      900
+    ),
+    'debts_owing': (
+      (st) => DebtsPage(st),
+      (t) async {
+        await t.pumpAndSettle();
+        await t.tap(find.text('بقالة الحي'));
+      },
+      1200
+    ),
     'store_debts': (
       (st) => StoreManagerPage(st, ownerId: 'u1'),
       (t) async {

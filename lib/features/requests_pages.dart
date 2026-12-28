@@ -4,6 +4,7 @@ import '../core/ui_text.dart';
 
 import '../main.dart';
 import 'cart.dart';
+import 'business/finance_page.dart' show openInvoice;
 import 'business/order_parts.dart';
 import 'rides/parcel_widgets.dart' show IncomingHandoverCard, ReceiptView, kServiceVehicles;
 import 'rides/ride_request_page.dart';
@@ -612,6 +613,8 @@ class _OrderCardState extends State<_OrderCard> {
         _ => const <Widget>[],
       },
       if (!widget.selling && o.status == 'pending') act('إلغاء الطلب', 'cancelled', danger: true),
+      if (o.status == 'delivered' && setting('store.invoicesOn', true))
+        OutlinedButton.icon(onPressed: () => openInvoice(context, widget.st, o.id), icon: const Icon(Icons.receipt_long_rounded, size: 18), label: const Text('الفاتورة')),
       if (widget.selling && o.phone.isNotEmpty)
         OutlinedButton.icon(onPressed: () => contactPhone(context, o.phone), icon: const Icon(Icons.phone_rounded, size: 18), label: const Text('اتصال')),
       if (widget.selling && delivery && o.isOpen && o.location != null)
