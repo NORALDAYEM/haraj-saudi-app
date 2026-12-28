@@ -157,7 +157,8 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await _pump(t, _store(['partners.view']));
     expect(find.text('إيقاف'), findsNothing);
-    expect(t.widget<SwitchListTile>(find.byType(SwitchListTile)).onChanged, isNull);
+    final switches = t.widgetList<SwitchListTile>(find.byType(SwitchListTile));
+    expect([switches.length, switches.every((s) => s.onChanged == null)], [2, true]);
     expect(find.byIcon(Icons.edit_rounded), findsNothing);
   });
 

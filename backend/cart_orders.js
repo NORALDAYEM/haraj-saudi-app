@@ -153,6 +153,7 @@ function createCartOrders({ store, saveStore, control, notify, geo, str, busines
     // السعر الذي وافق عليه المشتري هو ما يُسجَّل، فلا يتغير عليه بعد الضغط.
     if (typeof b.total !== 'number' || Math.abs(b.total - total) > 0.01) return { error: 'تغيّر سعر صنف في السلة. حدّث السلة ثم أعد الإرسال.', code: 'CART_CHANGED', status: 409 };
     const mode = b.mode === 'pickup' ? 'pickup' : 'delivery';
+    if (mode === 'delivery' && !business.rules.deliveryOn(sellerId)) return { error: 'التوصيل متوقف في هذا المتجر الآن. اختر الاستلام من المتجر.', code: 'DELIVERY_OFF', status: 409 };
     const location = mode === 'delivery' ? geo(b.location) : null;
     if (mode === 'delivery' && !location) return { error: 'حدد موقع التوصيل.' };
     // النسخ القديمة لا ترسل أجرة، فيبقى توصيلها على البائع كما كان.

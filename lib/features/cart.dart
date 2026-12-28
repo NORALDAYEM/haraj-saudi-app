@@ -103,6 +103,10 @@ class Cart extends ChangeNotifier {
   static const maxQty = 50, maxLines = 30, _key = 'cart';
 
   String sellerId = '', sellerName = '';
+
+  /// أوقف المتجر توصيله، فالاستلام منه فقط.
+  bool pickupOnly = false;
+  bool get canDeliver => !pickupOnly && setting('cart.delivery', true);
   List<CartLine> lines = [];
   // رقم الطلب يبقى نفسه عند إعادة الإرسال بعد انقطاع، فلا يصل الطلب مرتين.
   String? _orderId;
@@ -123,8 +127,11 @@ class Cart extends ChangeNotifier {
 
   void _changed() {
     _orderId = null;
-    if (lines.isEmpty) sellerId = sellerName = '';
-    unawaited(st.saveLocal(_key, lines.isEmpty ? null : jsonEncode({'sellerId': sellerId, 'sellerName': sellerName, 'lines': [for (final l in lines) l.toJson()]})));
+    if (lines.isEmpty) {
+      sellerId = sellerName = '';
+      pickupOnly = false;
+    }
+    unawaited(st.saveLocal(_key, lines.isEmpty ? null : jsonEncode({'sellerId': sellerId, 'sellerName': sellerName, if (pickupOnly) 'pickupOnly': true, 'lines': [for (final l in lines) l.toJson()]})));
     notifyListeners();
   }
 
@@ -135,6 +142,7 @@ class Cart extends ChangeNotifier {
       lines = [for (final x in j['lines'] as List) if (CartLine.fromJson(x) case final line?) line];
       sellerId = lines.isEmpty ? '' : '${j['sellerId']}';
       sellerName = lines.isEmpty ? '' : '${j['sellerName']}';
+      pickupOnly = lines.isNotEmpty && j['pickupOnly'] == true;
     } catch (_) {
       lines = [];
     }
@@ -148,6 +156,7 @@ class Cart extends ChangeNotifier {
       sellerId = l.sellerId;
       sellerName = l.storeName;
     }
+    pickupOnly = l.pickupOnly;
     final line = CartLine(
       id: l.id,
       title: l.title,
@@ -182,11 +191,12 @@ class Cart extends ChangeNotifier {
 
   /// يحدّث الأسعار ويحذف ما لم يعد متاحاً. يعيد true إن تغيّر شيء.
   Future<bool> refresh() async {
-    final fresh = <CartLine>[];
+    final fresh = <CartLine>[], wasPickup = pickupOnly;
     for (final l in lines) {
       try {
         final item = ListingItem.fromJson((await st.api.get('/api/listings/${Uri.encodeComponent(l.id)}'))['listing']);
         if (item != null && item.status == 'active' && item.sellerId == sellerId && allows(item)) {
+          pickupOnly = item.pickupOnly;
           final all = [for (final g in item.menu?.groups ?? const <MenuGroup>[]) for (final o in g.options) if (o.active) o];
           final picked = [for (final o in l.options) all.where((x) => x.id == o.id).firstOrNull];
           final complete = (item.menu?.groups ?? const <MenuGroup>[]).every((g) {
@@ -200,7 +210,7 @@ class Cart extends ChangeNotifier {
       }
     }
     String look(CartLine l) => jsonEncode(l.toJson());
-    if (listEquals([for (final l in fresh) look(l)], [for (final l in lines) look(l)])) return false;
+    if (wasPickup == pickupOnly && listEquals([for (final l in fresh) look(l)], [for (final l in lines) look(l)])) return false;
     lines = fresh;
     _changed();
     return true;
@@ -279,6 +289,12 @@ Future<void> addToCart(BuildContext context, HarajState st, ListingItem item) as
   if (picked != null) cart.add(item, picked);
 }
 
+/// شراء فوري: يضيف الصنف إن لم يكن في السلة ثم يفتح إتمام الطلب مباشرة.
+Future<void> buyNow(BuildContext context, HarajState st, ListingItem item) async {
+  if (st.cart.qtyOf(item.id) == 0) await addToCart(context, st, item);
+  if (context.mounted && st.cart.qtyOf(item.id) > 0) await openCart(context, st);
+}
+
 /// زر الإضافة على البطاقة، ثم العدد مع زيادة وإنقاص.
 class CartStepper extends StatelessWidget {
   final HarajState st;
@@ -302,7 +318,8 @@ class CartStepper extends StatelessWidget {
 class QtyStepper extends StatelessWidget {
   final int qty;
   final VoidCallback onAdd, onRemove;
-  const QtyStepper({super.key, required this.qty, required this.onAdd, required this.onRemove});
+  final String addTip;
+  const QtyStepper({super.key, required this.qty, required this.onAdd, required this.onRemove, this.addTip = 'أضف إلى السلة'});
 
   @override
   Widget build(BuildContext context) {
@@ -319,7 +336,7 @@ class QtyStepper extends StatelessWidget {
       shape: const StadiumBorder(),
       clipBehavior: Clip.antiAlias,
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        tap(Icons.add_rounded, 'أضف إلى السلة', onAdd),
+        tap(Icons.add_rounded, addTip, onAdd),
         if (qty > 0) ...[
           RawText('$qty', style: TextStyle(color: Colors.white, fontSize: size * 0.46, fontWeight: FontWeight.w900)),
           tap(qty == 1 ? Icons.delete_outline_rounded : Icons.remove_rounded, 'إنقاص', onRemove),
@@ -407,7 +424,8 @@ class _CartSheetState extends State<CartSheet> {
   HarajState get st => widget.st;
   final _address = TextEditingController(), _note = TextEditingController();
   late GeoPoint? _at = st.userLocation;
-  bool _delivery = true, _busy = false;
+  bool _wantsDelivery = true, _busy = false;
+  bool get _delivery => _wantsDelivery && st.cart.canDeliver;
   String? _error, _quoteError;
   ({double fee, String vehicle, num km})? _courier;
 
@@ -431,7 +449,7 @@ class _CartSheetState extends State<CartSheet> {
       final c = await st.cart.quote(_at!);
       if (mounted && seq == _seq && key == _quoted) _courier = c;
     } catch (e) {
-      if (e is ApiException && e.code == 'CART_CHANGED') await st.cart.refresh().catchError((_) => false);
+      if (e is ApiException && const {'CART_CHANGED', 'DELIVERY_OFF'}.contains(e.code)) await st.cart.refresh().catchError((_) => false);
       if (mounted && seq == _seq) _quoteError = friendlyError(e);
     }
     if (mounted && seq == _seq) setState(() => _quoting = false);
@@ -475,6 +493,7 @@ class _CartSheetState extends State<CartSheet> {
       return;
     } catch (e) {
       var message = friendlyError(e);
+      if (e is ApiException && e.code == 'DELIVERY_OFF') await st.cart.refresh().catchError((_) => false);
       if (e is ApiException && e.code == 'CART_CHANGED') {
         try {
           await st.cart.refresh();
@@ -542,13 +561,13 @@ class _CartSheetState extends State<CartSheet> {
                 ]),
               ),
             const Divider(height: 24),
-            SegmentedButton<bool>(
+            if (!cart.canDeliver) const InfoNote(Icons.storefront_rounded, 'هذا المتجر لا يوصل الآن. تستلم طلبك من المتجر.') else SegmentedButton<bool>(
               segments: const [
                 ButtonSegment(value: true, icon: Icon(Icons.location_on_rounded), label: Text('توصيل')),
                 ButtonSegment(value: false, icon: Icon(Icons.storefront_rounded), label: Text('استلام من المتجر')),
               ],
               selected: {_delivery},
-              onSelectionChanged: _busy ? null : (v) => setState(() => _delivery = v.first),
+              onSelectionChanged: _busy ? null : (v) => setState(() => _wantsDelivery = v.first),
             ),
             if (_delivery) ...[
               const SizedBox(height: 10),

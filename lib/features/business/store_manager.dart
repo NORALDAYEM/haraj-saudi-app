@@ -6,6 +6,7 @@ import '../menu.dart';
 import 'order_board.dart';
 import 'order_screens_page.dart';
 import 'stock_sale.dart';
+import 'store_books.dart';
 import '../rides/ride_request_page.dart' show MapPointPickerPage;
 import '../shared/sale_tag.dart';
 import '../shared/uia_widgets.dart';
@@ -38,6 +39,10 @@ class StoreData {
   bool get staffOn => raw['staffOn'] == true;
   late final perms = {if (raw['perms'] case final List l) for (final x in l) '$x'};
   bool can(String perm) => perms.contains(perm);
+  /// تكلفة الصنف ونسبة ربحه، لصاحب المتجر فقط.
+  Map<String, dynamic>? costOf(String id) => _map(raw['costs'])[id] is Map ? _map(_map(raw['costs'])[id]) : null;
+  bool get costsOn => owner && setting('store.costsOn', true);
+  bool get delivery => raw['delivery'] != false;
   bool get canAdd => can('items') && can('prices');
   late final sections = <StoreSection>[for (final s in _maps(raw['sections'])) (name: '${s['name']}', imageUrl: '${s['imageUrl'] ?? ''}')];
   List<Map<String, dynamic>> get staff => _maps(raw['staff']);
@@ -56,7 +61,7 @@ class StoreManager extends ChangeNotifier {
   StoreData? data;
   String? error;
   bool _disposed = false;
-  String get _base => '/api/business/${Uri.encodeComponent(ownerId)}';
+  String get base => '/api/business/${Uri.encodeComponent(ownerId)}';
 
   @override
   void dispose() {
@@ -66,7 +71,7 @@ class StoreManager extends ChangeNotifier {
 
   Future<void> load() async {
     try {
-      data = StoreData(await st.api.get(_base));
+      data = StoreData(await st.api.get(base));
       error = null;
     } catch (e) {
       error = friendlyError(e);
@@ -85,33 +90,33 @@ class StoreManager extends ChangeNotifier {
   }
 
   Future<void> saveSections(List<Map<String, dynamic>> list) async {
-    await st.api.put('$_base/sections', {'sections': list});
+    await st.api.put('$base/sections', {'sections': list});
     await load();
   }
 
   Future<void> saveLocation(GeoPoint at) async {
-    await st.api.put('$_base/location', {'location': at.toJson()});
+    await st.api.put('$base/location', {'location': at.toJson()});
     await load();
   }
 
   /// استقبال الطلبات وساعات العمل وخصم المتجر.
   Future<void> saveShop(Map<String, dynamic> body) async {
-    await st.api.patch(_base, body);
+    await st.api.patch(base, body);
     await load();
   }
 
   Future<void> invite(Map<String, dynamic> body) async {
-    await st.api.post('$_base/staff', body);
+    await st.api.post('$base/staff', body);
     await load();
   }
 
   Future<void> editStaff(String id, Map<String, dynamic> body) async {
-    await st.api.patch('$_base/staff/${Uri.encodeComponent(id)}', body);
+    await st.api.patch('$base/staff/${Uri.encodeComponent(id)}', body);
     await load();
   }
 
   Future<void> removeStaff(String id) async {
-    await st.api.delete('$_base/staff/${Uri.encodeComponent(id)}');
+    await st.api.delete('$base/staff/${Uri.encodeComponent(id)}');
     await load();
   }
 }
@@ -177,6 +182,8 @@ class _StoreManagerPageState extends State<StoreManagerPage> {
           final tabs = <(String, Widget)>[
             ('الأصناف', _items(context, d)),
             if (d.can('orders') || d.can('prices')) ('العمل والعروض', StoreHoursTab(m: m, store: d)),
+            if (d.can('sales')) ('المبيعات والمخزون', StoreBooksTab(m: m, store: d)),
+            if (d.can('debts') && setting('store.debtsOn', true)) ('المديونيات', StoreDebtsTab(m: m, store: d)),
             if (d.can('sections')) ('الأقسام', _sections(context, d)),
             if (d.owner && d.staffOn) ('الموظفون', _staff(context, d)),
           ];
@@ -588,6 +595,7 @@ class _ItemEditPageState extends State<ItemEditPage> {
   final _media = GlobalKey<ListingMediaPickerState>();
   final _menu = GlobalKey<MenuEditorState>();
   final _offer = GlobalKey<StockSaleFieldsState>();
+  final _cost = GlobalKey<CostFieldsState>();
   bool _busy = false;
   late final _photos = widget.item.gallery.isEmpty && widget.item.imageUrl.isNotEmpty ? [widget.item.imageUrl] : widget.item.gallery;
 
@@ -603,7 +611,7 @@ class _ItemEditPageState extends State<ItemEditPage> {
     final item = widget.item;
     final out = <String, dynamic>{};
     final price = double.tryParse(normalizeDigits(_price.text).replaceAll(',', '').trim());
-    final problem = (price == null || price <= 0 ? 'أدخل سعراً صحيحاً بالريال' : null) ?? _offer.currentState?.validate(price!) ?? _media.currentState?.validate() ?? _menu.currentState?.validate();
+    final problem = (price == null || price <= 0 ? 'أدخل سعراً صحيحاً بالريال' : null) ?? _cost.currentState?.validate() ?? _offer.currentState?.validate(price!) ?? _media.currentState?.validate() ?? _menu.currentState?.validate();
     if (problem != null) return showAppSnack(context, problem, error: true);
     if (_title.text.trim() != item.title) out['title'] = _title.text.trim();
     if (price != item.priceSar) out['priceSar'] = price;
@@ -612,6 +620,7 @@ class _ItemEditPageState extends State<ItemEditPage> {
     final photos = _media.currentState?.photoUrls;
     if (photos != null && photos.join(' ') != _photos.join(' ')) out['images'] = photos;
     out.addAll(_offer.currentState?.changes ?? const {});
+    out.addAll(_cost.currentState?.changes ?? const {});
     if (_menu.currentState?.changed == true) out['menu'] = _menu.currentState!.value;
     if (out.isEmpty) return Navigator.pop(context);
     setState(() => _busy = true);
@@ -645,11 +654,12 @@ class _ItemEditPageState extends State<ItemEditPage> {
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           TextField(controller: _title, enabled: items, maxLength: setting('listings.titleMax', 100), decoration: const InputDecoration(labelText: 'اسم الصنف')),
+          if (d.costsOn && !widget.item.isAuction) CostFields(key: _cost, price: _price, initial: d.costOf(widget.item.id)),
           TextField(
             controller: _price,
             enabled: prices,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(labelText: 'السعر (ر.س)'),
+            decoration: InputDecoration(labelText: d.costsOn ? 'سعر البيع (ر.س)' : 'السعر (ر.س)'),
           ),
           if (!widget.item.isAuction) StockSaleFields(key: _offer, raw: d.itemSale(widget.item.id), stock: widget.item.stock, items: items, prices: prices),
           if (names.isNotEmpty) ...[

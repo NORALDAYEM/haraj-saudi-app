@@ -76,6 +76,7 @@ import 'features/business/board_state.dart' show fullWidthScreens;
 import 'features/business/order_alerts.dart';
 import 'features/business/order_board.dart';
 import 'features/business/stock_sale.dart';
+import 'features/business/store_books.dart' show CostFields, CostFieldsState;
 import 'features/shared/sale_tag.dart';
 
 import 'features/business/order_screens_page.dart';
@@ -343,6 +344,9 @@ class ListingItem {
   final int? stock;
   final String closedText;
 
+  /// أوقف المتجر توصيل طلباته، فالاستلام منه فقط.
+  final bool pickupOnly;
+
   /// التعليقات: العدد ومن يحق له التعليق (all | verified | followers | off).
   final int commentsCount;
   final String commentsMode;
@@ -387,6 +391,7 @@ class ListingItem {
     this.sale,
     this.stock,
     this.closedText = '',
+    this.pickupOnly = false,
     this.commentsCount = 0,
     this.commentsMode = 'all',
     this.reactionCounts = const {},
@@ -488,6 +493,7 @@ class ListingItem {
       },
       stock: (raw['stock'] as num?)?.toInt(),
       closedText: str('closedText'),
+      pickupOnly: raw['pickupOnly'] == true,
       commentsCount: (raw['commentsCount'] as num?)?.toInt() ?? 0,
       commentsMode: raw['commentsMode']?.toString() ?? 'all',
       reactionCounts: {
@@ -6702,11 +6708,24 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                           : widget.st.cart.allows(item)
                           ? ListenableBuilder(
                               listenable: widget.st.cart,
-                              builder: (context, _) => FilledButton.icon(
-                                onPressed: () => widget.st.cart.qtyOf(item.id) == 0 ? addToCart(context, widget.st, item) : openCart(context, widget.st),
-                                icon: const Icon(Icons.shopping_bag_outlined),
-                                label: Text(widget.st.cart.qtyOf(item.id) == 0 ? 'أضف إلى السلة' : 'عرض السلة'),
-                              ),
+                              builder: (context, _) {
+                                final inCart = widget.st.cart.qtyOf(item.id) > 0;
+                                return Row(children: [
+                                  Expanded(
+                                    child: FilledButton.icon(
+                                      onPressed: () => buyNow(context, widget.st, item),
+                                      icon: const Icon(Icons.shopping_bag_outlined),
+                                      label: const Text('شراء الآن', maxLines: 1, overflow: TextOverflow.ellipsis),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  IconButton.outlined(
+                                    tooltip: inCart ? 'عرض السلة' : 'أضف إلى السلة',
+                                    onPressed: () => inCart ? openCart(context, widget.st) : addToCart(context, widget.st, item),
+                                    icon: Icon(inCart ? Icons.shopping_bag_rounded : Icons.add_shopping_cart_rounded),
+                                  ),
+                                ]);
+                              },
                             )
                           : FilledButton.icon(
                               onPressed: () => showPurchaseRequestSheet(
@@ -6819,6 +6838,7 @@ class _AddListingPageState extends State<AddListingPage> {
   final _fieldsKey = GlobalKey<ListingFieldsFormState>();
   final _menuKey = GlobalKey<MenuEditorState>();
   final _offerKey = GlobalKey<StockSaleFieldsState>();
+  final _costKey = GlobalKey<CostFieldsState>();
   StoreData? get _store => widget.store;
   List<String> get _sections => _store == null ? widget.sections : [for (final s in _store!.sections) s.name];
   bool get _staff => _store?.owner == false;
@@ -6927,6 +6947,8 @@ class _AddListingPageState extends State<AddListingPage> {
       showAppSnack(context, 'اكتب عنواناً واضحاً للإعلان ($titleMin أحرف على الأقل)', error: true);
       return;
     }
+    final costProblem = _costKey.currentState?.validate();
+    if (costProblem != null) return showAppSnack(context, costProblem, error: true);
     if (price <= 0 || price > 100000000) {
       showAppSnack(context, 'أدخل سعراً صحيحاً بالريال', error: true);
       return;
@@ -6999,7 +7021,7 @@ class _AddListingPageState extends State<AddListingPage> {
         district: _placed ? '' : _district,
         store: _store,
         menu: _menuKey.currentState?.value,
-        offer: _offerKey.currentState?.changes,
+        offer: {...?_offerKey.currentState?.changes, ...?_costKey.currentState?.changes},
         attributes: _fieldsKey.currentState?.values ?? const {},
       );
       if (!mounted) return;
@@ -7010,6 +7032,7 @@ class _AddListingPageState extends State<AddListingPage> {
       _fieldsKey.currentState?.clear();
       _menuKey.currentState?.clear();
       _offerKey.currentState?.clear();
+      _costKey.currentState?.clear();
       setState(() {
         isAuction = false;
         isFeatured = false;
@@ -7086,11 +7109,12 @@ class _AddListingPageState extends State<AddListingPage> {
           ),
           ],
           'price' => [
+          if (_store?.costsOn == true && !isAuction) CostFields(key: _costKey, price: priceCtrl),
           TextField(
             controller: priceCtrl,
             keyboardType: TextInputType.number,
             decoration: InputDecoration(
-                labelText: isAuction ? 'سعر بداية المزاد (ر.س)' : rules.priceLabel.isEmpty ? 'السعر (ر.س)' : rules.priceLabel),
+                labelText: isAuction ? 'سعر بداية المزاد (ر.س)' : _store?.costsOn == true ? 'سعر البيع (ر.س)' : rules.priceLabel.isEmpty ? 'السعر (ر.س)' : rules.priceLabel),
           ),
           ],
           'condition' => [

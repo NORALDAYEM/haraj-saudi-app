@@ -95,6 +95,12 @@ class _PartnerStoreState extends State<PartnerStore> {
             title: const Text('استقبال الطلبات'),
             subtitle: Text(open ? 'المتجر يستقبل الطلبات الآن' : '${state['text'] ?? 'المتجر مغلق الآن'}'),
           ),
+          SwitchListTile(
+            value: d['delivery'] != false,
+            onChanged: edit ? (v) => _patch('/store', {'delivery': v}, v ? 'عاد التوصيل في المتجر' : 'أُوقف التوصيل في المتجر') : null,
+            title: const Text('توصيل الطلبات'),
+            subtitle: const Text('إيقافه يجعل كل طلبات المتجر استلاماً منه'),
+          ),
           ListTile(
             leading: const Icon(Icons.schedule_rounded),
             title: const Text('ساعات العمل'),
@@ -125,6 +131,7 @@ class _PartnerStoreState extends State<PartnerStore> {
                   subtitle: Text([
                     '${fmtNum(l['price'])} ر.س${l['price'] != l['priceSar'] ? ' بدلاً من ${fmtNum(l['priceSar'])}' : ''}',
                     l['stock'] == null ? 'بلا حد للكمية' : l['stock'] == 0 ? 'نفدت الكمية' : 'المتبقي ${fmtNum(l['stock'])}',
+                    'المباع ${fmtNum(l['sold'] ?? 0)}',
                   ].join(' • ')),
                   trailing: edit ? const Icon(Icons.edit_rounded) : null,
                   onTap: edit

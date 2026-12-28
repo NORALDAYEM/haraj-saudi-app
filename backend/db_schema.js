@@ -6,6 +6,7 @@ const { DEFAULT_METHODS } = require('./payment_methods');
 const { LANDMARKS, imageOf } = require('./ad_boards');
 const crypto = require('crypto');
 const walletLib = require('./wallet');
+const { balanceOf } = require('./store_books');
 const COUNTRIES = require('./countries.json');
 const { GEO } = require('./geo_data');
 const { pricingOf: ridePricing } = require('./ride_pricing');
@@ -112,6 +113,17 @@ table('driver_services', 'accounts', 'أنواع الطلبات التي يست�
   (s) => entries(s.partners).flatMap(([id, p]) => arr(p.services).map((x) => ({ id: `${id}:${x}`, partner_id: id, service: x }))));
 table('admin_support_sections', 'access', 'أقسام الدعم لكل حساب إداري', 'admins.manage', 'sync', [['admin_id', 'text', 'الحساب', { fk: 'admins' }], option('category_id', 'قسم الدعم')],
   (s) => entries(s.admins).flatMap(([k, a]) => arr((a.limits || {}).support).map((x) => ({ id: `${low(k)}:${x}`, admin_id: low(k), category_id: oid('support.categories', x) }))));
+const partner = ['partner_id', 'text', 'المتجر', { fk: 'partners', soft: true }];
+table('store_costs', 'money', 'تكلفة أصناف المتاجر', 'users.dossier', 'sync', [partner, listing('listing_id', { soft: true }), ['cost', 'num', 'التكلفة'], ['margin', 'num', 'نسبة الربح %']],
+  (s) => entries(s.storeCosts).map(([id, c]) => ({ id, partner_id: c.ownerId, listing_id: id, cost: c.cost, margin: c.margin })));
+table('store_debtors', 'money', 'عملاء دفاتر المديونيات', 'users.dossier', 'sync', [partner, ['name', 'text', 'العميل'], ['phone', 'text', 'الجوال', { mask: true }], ['balance', 'num', 'المتبقي عليه'], ['created_at', 'time', 'الإضافة'], ['updated_at', 'time', 'آخر حركة']],
+  (s) => entries(s.storeDebts).map(([id, c]) => ({ id, partner_id: c.ownerId, name: c.name, phone: c.phone || null, balance: balanceOf(c), created_at: c.createdAt, updated_at: c.updatedAt })));
+table('store_instant_sales', 'money', 'البيع الفوري في المتاجر', 'payments.view', 'sync', [partner, user('sold_by', 'البائع', { soft: true }), ['customer_id', 'text', 'العميل', { fk: 'store_debtors', soft: true }], ['subtotal', 'num', 'قبل الخصم'], ['discount', 'num', 'الخصم'], ['total', 'num', 'المجموع'], ['paid', 'num', 'المدفوع'], ['payment', 'text', 'طريقة الدفع'], ['status', 'text', 'الحالة'], ['at', 'time', 'الوقت'], ['returned_at', 'time', 'الإرجاع']],
+  (s) => entries(s.storeSales).map(([id, x]) => ({ id, partner_id: x.ownerId, sold_by: (x.by || {}).userId || null, customer_id: x.customerId || null, subtotal: x.subtotal, discount: x.discount, total: x.total, paid: x.paid, payment: x.paymentLabel || null, status: x.status, at: x.at, returned_at: x.returnedAt })));
+table('store_instant_items', 'money', 'أصناف البيع الفوري', 'payments.view', 'sync', [['sale_id', 'text', 'البيع', { fk: 'store_instant_sales' }], listing('listing_id', { soft: true }), ['title', 'text', 'الصنف'], ['price', 'num', 'السعر'], ['qty', 'int', 'الكمية']],
+  (s) => entries(s.storeSales).flatMap(([id, x]) => arr(x.items).map((i, n) => ({ id: `${id}:${n}`, sale_id: id, listing_id: i.listingId, title: i.title, price: i.price, qty: i.qty }))));
+table('store_debt_entries', 'money', 'حركات المديونيات', 'users.dossier', 'sync', [['debtor_id', 'text', 'العميل', { fk: 'store_debtors' }], ['type', 'text', 'النوع'], ['amount', 'num', 'المبلغ'], ['sale_id', 'text', 'البيع', { fk: 'store_instant_sales', soft: true }], user('added_by', 'سجّلها', { soft: true }), ['at', 'time', 'الوقت']],
+  (s) => entries(s.storeDebts).flatMap(([id, c]) => arr(c.entries).map((e) => ({ id: `${id}:${e.id}`, debtor_id: id, type: e.type, amount: e.amount, sale_id: e.saleId || null, added_by: (e.by || {}).userId || null, at: e.at }))));
 table('store_staff', 'accounts', 'موظفو حسابات الأعمال', 'partners.view', 'sync', [['partner_id', 'text', 'المتجر', { fk: 'partners' }], user('user_id', 'حساب الموظف', { soft: true }), ['name', 'text', 'الاسم'], ['job', 'text', 'الوظيفة'], ['status', 'text', 'الحالة'], ['created_at', 'time', 'الدعوة'], ['joined_at', 'time', 'الانضمام'], admin('stopped_by', 'أوقفه')],
   (s) => entries(s.storeStaff).map(([id, m]) => ({ id, partner_id: m.ownerId, user_id: m.userId || null, name: m.name, job: m.job, status: m.status, created_at: m.createdAt, joined_at: m.joinedAt, stopped_by: low(m.stoppedBy) || null })));
 table('store_staff_perms', 'accounts', 'صلاحيات موظفي المتاجر', 'partners.view', 'sync', [['staff_id', 'text', 'الموظف', { fk: 'store_staff' }], ['perm', 'text', 'الصلاحية']],

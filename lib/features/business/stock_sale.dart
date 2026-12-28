@@ -213,6 +213,16 @@ class _StoreHoursTabState extends State<StoreHoursTab> {
             ),
           ],
         ]),
+        if (d.owner && setting('cart.delivery', true))
+          card([
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('توصيل الطلبات'),
+              subtitle: Text(d.delivery ? 'يختار العميل التوصيل أو الاستلام من المتجر' : 'التوصيل متوقف، والعميل يستلم من المتجر'),
+              value: d.delivery,
+              onChanged: _busy == null ? (on) => _save('delivery', {'delivery': on}, on ? 'عاد التوصيل في متجرك' : 'أُوقف التوصيل في متجرك') : null,
+            ),
+          ]),
         if (d.owner && setting('store.hoursOn', true))
           card([
             Text('ساعات العمل', style: context.txCard),

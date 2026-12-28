@@ -339,7 +339,7 @@ function registerMarketplaceRoutes(app, deps) {
   }
 
   app.post('/api/listings', requireAppKey, requireUser, (req, res) => {
-    const body = req.body || {};
+    let body = req.body || {};
     // storeId: صنف لمتجر حساب أعمال، من صاحبه أو من موظف يملك الأصناف والأسعار.
     const shop = body.storeId === undefined ? null : business.open(str(body.storeId, 64));
     const staff = Boolean(shop) && shop.userId !== req.user.userId;
@@ -348,6 +348,9 @@ function registerMarketplaceRoutes(app, deps) {
     }
     if (staff && (body.isAuction === true || body.featured === true)) return res.status(403).json({ error: 'المزاد والتمييز لصاحب المتجر فقط.', code: 'FORBIDDEN' });
     const user = shop ? store.users[shop.userId] : req.user;
+    const cost = shop ? business.books.readCost(body, !staff) : {};
+    if (cost.error) return res.status(cost.status || 400).json({ error: cost.error, code: cost.code || 'INVALID_INPUT' });
+    if (cost.priceSar) body = { ...body, priceSar: cost.priceSar };
     const menu = business.readMenu(shop ? body.menu : undefined);
     if (menu.error) return res.status(400).json({ error: menu.error, code: 'INVALID_INPUT' });
     if (shop && body.section && !(shop.sections || []).includes(body.section)) return res.status(400).json({ error: 'القسم غير موجود في المتجر.', code: 'INVALID_INPUT' });
@@ -435,11 +438,11 @@ function registerMarketplaceRoutes(app, deps) {
     const partner = (store.partners || {})[user.userId];
     const isBusiness = Boolean(partner && partner.status === 'approved' && partner.type !== 'driver');
     const baseCost = isBusiness ? Number(settingsOf(store, 'appConfig').partnerListingCostCoins) || 0 : Number(r.standardAdCostCoins) || 0;
-    const cost = (paid ? baseCost : 0) + boost.cost;
+    const fee = (paid ? baseCost : 0) + boost.cost;
     const listingId = id('L');
-    const charge = spend(user.userId, cost, wantsFeatured ? 'نشر إعلان مميز' : 'نشر إعلان', listingId, 'listings');
+    const charge = spend(user.userId, fee, wantsFeatured ? 'نشر إعلان مميز' : 'نشر إعلان', listingId, 'listings');
     if (!charge && staff) return res.status(402).json({ error: 'رصيد المتجر لا يكفي لإضافة الصنف. أبلغ صاحب المتجر.', code: 'STORE_COINS' });
-    if (!charge) return insufficient(res, cost, user.userId);
+    if (!charge) return insufficient(res, fee, user.userId);
 
     const t = now();
     const listing = {
@@ -474,6 +477,7 @@ function registerMarketplaceRoutes(app, deps) {
       auction,
     };
     store.listings[listingId] = listing;
+    if (cost.value) business.books.saveCost(listing, cost.value);
     if (shop && !staff && !shop.location) Object.assign(shop, { location, place: { region: listing.region, gov: listing.gov, district: listing.district } });
     saveStore(store);
     res.status(201).json({
@@ -500,14 +504,17 @@ function registerMarketplaceRoutes(app, deps) {
   app.patch('/api/listings/:id', requireAppKey, requireUser, (req, res) => {
     const l = ownListing(req, res, 'items', 'prices');
     if (!l) return;
-    const body = req.body || {};
+    let body = req.body || {};
     // الأقسام والمكونات والإضافات وتغيير الصور لحسابات الأعمال.
     const shop = business.open(l.userId);
     const menu = business.readMenu(body.menu);
     if (menu.error) return res.status(400).json({ error: menu.error, code: 'INVALID_INPUT' });
-    if (!shop && ['menu', 'section', 'images', 'stock', 'sale'].some((k) => body[k] !== undefined)) return res.status(403).json({ error: 'هذا التعديل لحسابات الأعمال فقط.', code: 'FORBIDDEN' });
+    if (!shop && ['menu', 'section', 'images', 'stock', 'sale', 'cost', 'margin'].some((k) => body[k] !== undefined)) return res.status(403).json({ error: 'هذا التعديل لحسابات الأعمال فقط.', code: 'FORBIDDEN' });
     const refused = l.userId !== req.user.userId && business.staffEditError(l, req.user.userId, body, menu.value);
     if (refused) return res.status(403).json(refused);
+    const cost = shop ? business.books.readCost(body, true) : {};
+    if (cost.error) return res.status(cost.status || 400).json({ error: cost.error, code: cost.code || 'INVALID_INPUT' });
+    if (cost.priceSar) body = { ...body, priceSar: cost.priceSar };
     if (body.section !== undefined && body.section !== '' && !(shop.sections || []).includes(body.section)) return res.status(400).json({ error: 'القسم غير موجود في المتجر.', code: 'INVALID_INPUT' });
     const photos = body.images === undefined ? null : validateMedia({ images: body.images }, { ...settingsOf(store, 'appConfig'), minPhotos: control.get('store.minPhotos'), videoMode: 'off' });
     if (photos && photos.error) return res.status(400).json({ error: photos.error, code: photos.code, ...photos.extra });
@@ -544,8 +551,11 @@ function registerMarketplaceRoutes(app, deps) {
     if (v.value.imageUrl !== undefined && body.coverUrl === undefined && Array.isArray(l.images) && l.images.length) {
       delete v.value.imageUrl;
     }
+    const reprice = v.value.priceSar !== undefined && v.value.priceSar !== l.priceSar;
     Object.assign(l, v.value);
     business.rules.applyItem(l, extra.value);
+    if (cost.value) business.books.saveCost(l, cost.value);
+    else if (reprice) business.books.priceChanged(l);
     if (body.attributes !== undefined) l.attributes = attributes.value;
     if (l.isAuction && v.value.priceSar !== undefined && l.auction) l.auction.startPrice = v.value.priceSar;
     if (body.status !== undefined) {
