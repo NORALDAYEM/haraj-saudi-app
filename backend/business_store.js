@@ -6,12 +6,16 @@ const crypto = require('crypto');
 const { own } = require('./safe');
 const { restrictionOf } = require('./user_actions');
 const { createStoreRules } = require('./store_rules');
+const { createStoreBooks } = require('./store_books');
+const { pickMethod } = require('./payment_methods');
 
 const PERMS = {
   items: { label: 'الأصناف', help: 'إضافة صنف وتعديل اسمه وصوره ومكوناته وتوفره' },
   prices: { label: 'الأسعار', help: 'أسعار الأصناف والإضافات' },
   sections: { label: 'الأقسام', help: 'إضافة أقسام المتجر وترتيبها وصورها' },
   orders: { label: 'الطلبات', help: 'قبول الطلبات وتحديث حالتها' },
+  sales: { label: 'المبيعات والمخزون', help: 'البيع الفوري والإرجاع وقائمة المخزون والمباع، بلا التكلفة والربح' },
+  debts: { label: 'المديونيات', help: 'البيع على الحساب وتسجيل الديون والدفعات' },
   remove: { label: 'الحذف', help: 'حذف صنف نهائياً' },
 };
 const PERM_IDS = Object.keys(PERMS);
@@ -101,9 +105,10 @@ function createBusinessStore({ store, saveStore, control, notify }) {
     const m = staffOn() && memberOf(ownerId, uid);
     if (!m || !m.perms.includes(perm)) return false;
     // منع صاحب المتجر من النشر لا يلتف عليه موظفه.
-    const r = perm === 'orders' ? null : restrictionOf(own(store.users, ownerId));
+    const r = ['orders', 'sales', 'debts'].includes(perm) ? null : restrictionOf(own(store.users, ownerId));
     return !(r && r.ids.includes('publish'));
   }
+  const books = createStoreBooks({ store, saveStore, control, notify, rules, can, pickOptions });
   const ownersFor = (uid, perm) => Object.values(all()).filter((m) => m.userId === uid && can(m.ownerId, uid, perm)).map((m) => m.ownerId);
   const staffFor = (ownerId, perm) => Object.values(all()).filter((m) => m.ownerId === ownerId && active(m) && can(ownerId, m.userId, perm)).map((m) => m.userId);
   const sectionsOf = (p) => arr(p.sections).map((name) => ({ name, imageUrl: own(p.sectionPhotos || {}, name) || '' }));
@@ -152,6 +157,8 @@ function createBusinessStore({ store, saveStore, control, notify }) {
       bad(res, perm === 'owner' ? 'هذا الإجراء لصاحب المتجر فقط.' : 'لا تملك صلاحية في هذا المتجر.', 'FORBIDDEN', 403);
       return null;
     }
+
+    books.register(app, { requireAppKey, requireUser, enter, bad, normalizePhone, pickMethod });
 
     // المتاجر التي أعمل فيها والدعوات التي وصلتني.
     app.get('/api/business', requireAppKey, requireUser, (req, res) => res.json({ ok: true, ...workOf(req.user) }));
@@ -202,6 +209,7 @@ function createBusinessStore({ store, saveStore, control, notify }) {
         staff: mine && staffOn() ? Object.values(all()).filter((m) => m.ownerId === uid).map((m) => staffView(m)) : [],
         staffOn: staffOn(),
         // سعر نشر الصنف لصاحب المتجر فقط: يُخصم من رصيده.
+        ...(mine && control.get('store.costsOn') ? { costs: books.costsFor(items) } : {}),
         ...(mine ? { itemCost: control.get('appConfig.listingsPaid') === false ? 0 : Number(settingsOf(store, 'appConfig').partnerListingCostCoins) || 0 } : {}),
         permLabels: Object.fromEntries(PERM_IDS.map((k) => [k, PERMS[k]])),
         limits: { groups: control.get('store.maxGroups'), options: control.get('store.maxOptions'), sections: control.get('store.maxSections'), staff: control.get('store.maxStaff'), photos: control.get('store.minPhotos') },
@@ -242,7 +250,7 @@ function createBusinessStore({ store, saveStore, control, notify }) {
     // استقبال الطلبات لمن يعالجها، والخصم لمن يملك الأسعار، وساعات العمل لصاحب المتجر.
     app.patch('/api/business/:ownerId', requireAppKey, requireUser, (req, res) => {
       const b = req.body && typeof req.body === 'object' ? req.body : {};
-      const need = [['hours', 'owner'], ['sale', 'prices'], ['closed', 'orders']].filter(([k]) => b[k] !== undefined).map(([, x]) => x);
+      const need = [['hours', 'owner'], ['sale', 'prices'], ['closed', 'orders'], ['delivery', 'owner']].filter(([k]) => b[k] !== undefined).map(([, x]) => x);
       if (!need.length) return bad(res, 'لا يوجد ما يُعدَّل.');
       let p;
       for (const x of need) {
@@ -349,10 +357,12 @@ function createBusinessStore({ store, saveStore, control, notify }) {
       const p = own(store.partners, String(req.params.userId));
       if (!p || p.type === 'driver' || !inScope(req.admin, p.userId)) return bad(res, 'المتجر غير موجود.', 'NOT_FOUND', 404);
       const items = Object.values(store.listings).filter((l) => l.userId === p.userId && l.status === 'active');
+      const sold = books.soldBy(p.userId);
       return res.json({
         ok: true,
         ...rules.shopView(p),
-        list: items.slice(0, 300).map((l) => ({ id: l.id, title: l.title, priceSar: l.priceSar, stock: Number.isInteger(l.stock) ? l.stock : null, sale: l.sale || null, price: rules.priceOf(l) })),
+        // بلا تكلفة ولا ربح: هما لصاحب المتجر وحده.
+        list: items.slice(0, 300).map((l) => ({ id: l.id, sold: own(sold, l.id) || 0, title: l.title, priceSar: l.priceSar, stock: Number.isInteger(l.stock) ? l.stock : null, sale: l.sale || null, price: rules.priceOf(l) })),
         sections: sectionsOf(p).map((s) => ({ ...s, count: items.filter((l) => l.section === s.name).length })),
         items: items.length,
         withMenu: items.filter((l) => l.menu).length,
@@ -405,7 +415,7 @@ function createBusinessStore({ store, saveStore, control, notify }) {
     });
   }
 
-  return { rules, register, workOf, open, can, ownersFor, staffFor, sectionsOf, staffEditError, readMenu: (raw) => readMenu(raw, control), PERMS };
+  return { rules, books, register, workOf, open, can, ownersFor, staffFor, sectionsOf, staffEditError, readMenu: (raw) => readMenu(raw, control), PERMS };
 }
 
 module.exports = { createBusinessStore, readMenu, pickOptions, PERMS };

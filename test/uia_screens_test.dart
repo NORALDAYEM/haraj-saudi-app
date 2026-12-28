@@ -13,6 +13,7 @@ import 'package:haraj_saudi_app/features/cart.dart';
 import 'package:haraj_saudi_app/features/support_page.dart';
 import 'package:haraj_saudi_app/features/business/order_board.dart';
 import 'package:haraj_saudi_app/features/business/order_screens_page.dart';
+import 'package:haraj_saudi_app/features/business/store_books.dart';
 import 'package:haraj_saudi_app/features/business/store_manager.dart';
 import 'package:haraj_saudi_app/features/menu.dart';
 import 'package:haraj_saudi_app/features/business/business_pages.dart';
@@ -342,6 +343,8 @@ Map<String, Object> routes() => {
       '/api/support/ticket': {'ticket': {'id': 'T1', 'status': 'open', 'agentName': 'سارة', 'categoryLabel': 'الطلبات', 'ref': {'kind': 'cart', 'id': 'o1', 'title': 'مطعم البيت الشامي'}, 'messages': [{'id': 'm1', 'from': 'user', 'text': 'الطلب ناقص علبة عصير', 'at': ago(4)}, {'id': 'm2', 'from': 'agent', 'text': 'راجعنا الطلب مع المطعم، وسيعيد لك قيمتها.', 'at': ago(2)}]}},
       '/api/screen': boardView(),
       '/api/screen/items': {'items': [{'id': 'l1', 'title': 'شاورما عربي دجاج', 'active': true, 'stock': 12}, {'id': 'l2', 'title': 'عصير برتقال طازج', 'active': false, 'stock': null}]},
+      '/api/business/u1/books': booksView,
+      '/api/business/u1/debts': debtsView,
       '/api/business/u1/board': boardView(device: false),
       '/api/business/u1/screens': {
         'max': 5,
@@ -376,6 +379,12 @@ Map<String, Object?> boardOrder(int no, String status, {Map<String, Object?> ext
       ...extra,
     };
 
+Widget sellPage(HarajState st) {
+  final m = StoreManager(st, 'u1');
+  m.load();
+  return InstantSalePage(m: m);
+}
+
 Map<String, Object> boardView({bool device = true}) => {
       'store': {'name': 'مطعم البيت الشامي', 'phone': '+966500000000'},
       'perms': ['reply', 'progress', 'pause', 'history', 'contact', if (device) 'stock'],
@@ -392,11 +401,35 @@ Map<String, Object> boardView({bool device = true}) => {
       'done': [boardOrder(35, 'delivered'), boardOrder(34, 'rejected')],
     };
 
+final booksView = {
+  'items': [
+    {'id': 'l1', 'title': 'شاورما عربي دجاج', 'imageUrl': '', 'price': 17.5, 'stock': 2, 'sold': 148, 'soldTotal': 128450.75, 'cost': 14, 'margin': 57.14, 'profit': 12850.5},
+    {'id': 'l2', 'title': longTitle, 'imageUrl': '', 'price': 9.5, 'stock': null, 'sold': 61, 'soldTotal': 579.5, 'cost': 12, 'margin': -20.8, 'profit': -152.5},
+    {'id': 'l3', 'title': 'ماء', 'imageUrl': '', 'price': 1, 'stock': 0, 'sold': 0, 'soldTotal': 0},
+  ],
+  'summary': {'revenue': 129030.25, 'sold': 209, 'left': 2, 'out': 1, 'low': 1, 'debts': 1840.5, 'profit': 12698, 'uncosted': 12, 'stockCost': 28},
+  'sales': [
+    {'id': 's1', 'at': '2026-12-28T10:00:00.000Z', 'by': {'name': longName}, 'items': [{'title': 'شاورما عربي دجاج', 'qty': 2}, {'title': 'عصير برتقال طازج', 'qty': 1}], 'total': 44.5, 'paid': 10, 'credit': true, 'paymentLabel': 'نقداً عند الاستلام', 'customerName': 'سالم المطيري', 'status': 'done'},
+    {'id': 's2', 'at': '2026-12-28T09:00:00.000Z', 'by': {'name': 'هند'}, 'items': [{'title': 'ماء', 'qty': 3}], 'total': 3, 'paid': 3, 'credit': false, 'paymentLabel': 'نقداً عند الاستلام', 'status': 'returned'},
+  ],
+};
+final debtsView = {
+  'total': 1840.5,
+  'customers': [
+    {'id': 'd1', 'name': 'سالم المطيري', 'phone': '+966500000008', 'balance': 1840.5, 'entries': [
+      {'id': 'e2', 'at': '2026-12-28T10:00:00.000Z', 'type': 'payment', 'amount': 200, 'note': 'دفع عند الاستلام', 'by': {'name': 'هند'}},
+      {'id': 'e1', 'at': '2026-12-20T10:00:00.000Z', 'type': 'debt', 'amount': 2040.5, 'saleId': 's1', 'by': {'name': longName}},
+    ]},
+    {'id': 'd2', 'name': longName, 'phone': '', 'balance': -15, 'entries': []},
+    {'id': 'd3', 'name': 'هند', 'phone': '', 'balance': 0, 'entries': []},
+  ],
+};
+
 Map<String, dynamic> storeView({required bool owner}) => {
       'store': {'ownerId': owner ? 'u1' : 'shop9', 'name': 'مطعم البيت الشامي', 'typeLabel': 'مطعم'},
       'owner': owner,
       'staffOn': true,
-      'perms': owner ? ['items', 'prices', 'sections', 'orders', 'remove'] : ['items', 'orders'],
+      'perms': owner ? ['items', 'prices', 'sections', 'orders', 'remove', 'sales', 'debts'] : ['items', 'orders'],
       'sections': [
         {'name': 'شاورما', 'imageUrl': ''},
         {'name': 'مشروبات', 'imageUrl': ''},
@@ -405,6 +438,8 @@ Map<String, dynamic> storeView({required bool owner}) => {
         {...listing('l1'), 'title': 'شاورما عربي دجاج', 'priceSar': 22, 'section': 'شاورما', 'menu': menuJson, 'stock': 4, 'sale': {'price': 17.5, 'percent': 20}, 'itemSale': {'price': 17.5, 'until': '2027-02-01T20:59:00.000Z'}},
         {...listing('l2'), 'title': 'عصير برتقال طازج', 'priceSar': 9.5, 'section': 'مشروبات', 'status': 'paused'},
       ],
+      if (owner) 'costs': {'l1': {'cost': 14, 'margin': 57.14, 'auto': false}, 'l2': {'cost': 7.6, 'margin': 25, 'auto': true}},
+      'delivery': !owner,
       'closed': false,
       'hours': [for (var i = 0; i < 7; i++) i == 5 ? null : {'from': '12:00', 'to': '01:30'}],
       'sale': {'percent': 10},
@@ -675,6 +710,37 @@ void main() {
     'counter_price': ((st) => opener((c) => pickCounterPrice(c, driverJob('a', 'pending'))), open, 760),
     'manage_items': ((st) => StoreManagerPage(st, ownerId: 'u1'), null, 900),
     'manage_hours': ((st) => StoreManagerPage(st, ownerId: 'u1'), (t) => tapText(t, 'العمل والعروض'), 1700),
+    'store_sales': ((st) => StoreManagerPage(st, ownerId: 'u1'), (t) => tapText(t, 'المبيعات والمخزون'), 1900),
+    'store_debts': (
+      (st) => StoreManagerPage(st, ownerId: 'u1'),
+      (t) async {
+        await tapText(t, 'المديونيات');
+        await t.pumpAndSettle();
+        await t.tap(find.text('سالم المطيري'));
+      },
+      1200
+    ),
+    'store_debt_add': (
+      (st) => StoreManagerPage(st, ownerId: 'u1'),
+      (t) async {
+        await tapText(t, 'المديونيات');
+        await t.pumpAndSettle();
+        await tapText(t, 'تسجيل دين');
+      },
+      900
+    ),
+    'store_sell': (sellPage, (t) => t.tap(find.byTooltip('إضافة إلى البيع').last), 900),
+    'store_pay': (
+      sellPage,
+      (t) async {
+        await t.tap(find.byTooltip('إضافة إلى البيع').last);
+        await t.pumpAndSettle();
+        await t.tap(find.textContaining('متابعة'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('على الحساب'));
+      },
+      1300
+    ),
     'support_tickets': (SupportTicketsPage.new, null, 760),
     'support_order': ((st) => SupportChatPage(st, refKind: 'cart', refId: 'o1', title: 'مطعم البيت الشامي'), null, 760),
     'manage_sections': ((st) => StoreManagerPage(st, ownerId: 'u1'), (t) => tapText(t, 'الأقسام'), 900),

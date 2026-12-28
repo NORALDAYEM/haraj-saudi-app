@@ -805,6 +805,13 @@
   "file": "lib/features/rides/ride_request_page.dart"
  },
  {
+  "id": "c2a88ba207a4",
+  "text": "سُجل البيع ونقص المخزون",
+  "kind": "success",
+  "group": "المشاوير والتوصيل وحسابات الأعمال",
+  "file": "lib/features/business/store_books.dart"
+ },
+ {
   "id": "0242f881dc3e",
   "text": "شكراً لتقييمك ⭐",
   "kind": "success",
@@ -845,6 +852,13 @@
   "kind": "success",
   "group": "المشاوير والتوصيل وحسابات الأعمال",
   "file": "lib/features/business/business_pages.dart"
+ },
+ {
+  "id": "f4d96d77bba9",
+  "text": "وصلت لأكبر عدد من الأصناف في عملية واحدة",
+  "kind": "error",
+  "group": "المشاوير والتوصيل وحسابات الأعمال",
+  "file": "lib/features/business/store_books.dart"
  },
  {
   "id": "98e18769ee5c",

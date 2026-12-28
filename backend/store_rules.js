@@ -64,6 +64,8 @@ function createStoreRules({ store, control }) {
     const p = own(store.partners || {}, ownerId);
     return p && p.status === 'approved' && p.type !== 'driver' ? p : null;
   };
+  /** هل يوصل المتجر طلباته، أم الاستلام منه فقط. */
+  const deliveryOn = (ownerId) => control.get('cart.delivery') && (shopOf(ownerId) || {}).noDelivery !== true;
   const running = (s, now) => Boolean(s) && (!s.until || Date.parse(s.until) > now);
 
   /** هل يستقبل المتجر الطلبات الآن، ومتى يفتح أو يغلق. */
@@ -112,7 +114,7 @@ function createStoreRules({ store, control }) {
   const itemView = (l) => {
     if (!shopOf(l.userId)) return {};
     const s = openState(l.userId);
-    return { sale: saleOf(l), stock: stockOf(l), ...(s.open ? {} : { closedText: s.text }) };
+    return { sale: saleOf(l), stock: stockOf(l), ...(deliveryOn(l.userId) ? {} : { pickupOnly: true }), ...(s.open ? {} : { closedText: s.text }) };
   };
 
   /** يقرأ المخزون والعرض من تعديل صنف: { value } أو { error }. */
@@ -146,6 +148,10 @@ function createStoreRules({ store, control }) {
       if (typeof body.closed !== 'boolean') return { error: 'استقبال الطلبات: تشغيل أو إيقاف.' };
       value.closed = body.closed;
     }
+    if (body.delivery !== undefined) {
+      if (typeof body.delivery !== 'boolean') return { error: 'التوصيل: تشغيل أو إيقاف.' };
+      value.noDelivery = !body.delivery;
+    }
     if (body.hours !== undefined) {
       const h = readHours(body.hours);
       if (h.error) return h;
@@ -159,9 +165,9 @@ function createStoreRules({ store, control }) {
     }
     return { value };
   }
-  const shopView = (p) => ({ closed: p.closed === true, hours: p.hours || null, sale: p.sale || null, state: openState(p.userId) });
+  const shopView = (p) => ({ delivery: p.noDelivery !== true, closed: p.closed === true, hours: p.hours || null, sale: p.sale || null, state: openState(p.userId) });
 
-  return { openState, saleOf, priceOf, stockOf, itemView, readItem, applyItem, readShop, shopView };
+  return { openState, deliveryOn, saleOf, priceOf, stockOf, itemView, readItem, applyItem, readShop, shopView };
 }
 
 module.exports = { createStoreRules, readHours, weekMinute };
