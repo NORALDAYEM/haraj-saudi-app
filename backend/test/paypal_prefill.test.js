@@ -22,7 +22,7 @@ global.fetch = async (url, options) => {
   const paypal = body.payment_source ? body.payment_source.paypal : { ...body.payer, experience_context: body.application_context };
   sent.push(paypal);
   if (rejectPayer && paypal.address) return json(422, { name: 'UNPROCESSABLE_ENTITY' });
-  return json(201, { id: `PRE${sent.length}`, links: [{ rel: 'payer-action', href: 'https://www.sandbox.paypal.com/checkoutnow?token=X' }] });
+  return json(201, { id: `PREFILL${sent.length}`, links: [{ rel: 'payer-action', href: 'https://www.sandbox.paypal.com/checkoutnow?token=X' }] });
 };
 const { call, raw, loginUser, store } = require('./helpers').start('prefill', {
   PAYPAL_MODE: 'sandbox', PAYPAL_CLIENT_ID: 'test-client', PAYPAL_CLIENT_SECRET: 'test-secret', PUBLIC_BASE_URL: 'https://example.test',
