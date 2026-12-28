@@ -46,7 +46,7 @@ const { createDatabase, registerDatabaseRoutes } = require('./database');
 const adminAccess = require('./admin');
 const { registerMapRoutes } = require('./maps');
 const { ALL_COUNTRIES } = require('./country_rules');
-const { payerOf, locatePayer } = require('./paypal_payer');
+const { payerOf, locatePayer, localeOf } = require('./paypal_payer');
 const { cardPage, cardPageHeaders } = require('./paypal_card_page');
 const { registerAdminV3Routes, launcherFor } = require('./admin_v3');
 const { createControl } = require('./control');
@@ -842,9 +842,13 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
     const token = await getAccessToken();
     const baseUrl = getBaseUrl(req);
     const cardFirst = store.appConfig.paypalCardFirst !== false;
+    // دولة صفحة الدفع من رقم جوال صاحب الجلسة، والزائر على السعودية.
+    const session = adminApi.optionalUser(req);
+    const signed = session && session.userId === userId ? session : null;
+    const country = (signed && signed.country) || 'SA';
     const context = {
       brand_name: 'حراج السعودية',
-      locale: 'ar-SA',
+      locale: (localeOf(country) || 'ar_SA').replace('_', '-'),
       user_action: 'PAY_NOW',
       shipping_preference: 'NO_SHIPPING',
       return_url: `${baseUrl}/paypal/return`,
@@ -884,8 +888,8 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
       }),
     });
     // تعبئة بيانات المشتري من حسابه: لصاحب الجلسة نفسه فقط، لأن userId في الطلب يكتبه المرسل.
-    const buyer = store.appConfig.paypalPrefill === false ? null : adminApi.optionalUser(req);
-    const mine = Boolean(buyer && buyer.userId === userId);
+    const buyer = store.appConfig.paypalPrefill === false ? null : signed;
+    const mine = Boolean(buyer);
     if (mine && (await locatePayer(buyer, req.body && req.body.location, maps.reverse))) saveStore(store);
     const payer = mine ? payerOf(buyer) : {};
     let orderRes = await createOrder(payer);
@@ -920,6 +924,7 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
       currency: 'USD',
       customId,
       status: 'CREATED',
+      country,
       approveUrl: approveLink.href,
       createdAt: new Date().toISOString(),
     };
@@ -2053,7 +2058,7 @@ app.get('/paypal/card', (req, res) => {
   const nonce = crypto.randomBytes(16).toString('base64');
   const sar = (Number(order.amount) * control.get('payments.sarPerUsd')).toFixed(2);
   res.set(cardPageHeaders(nonce));
-  return res.send(cardPage({ order, clientId: paypalClientId(), nonce, sar }));
+  return res.send(cardPage({ order, clientId: paypalClientId(), nonce, sar, locale: localeOf(order.country) }));
 });
 
 /** ألغى المشتري الدفع من صفحة PayPal. */
