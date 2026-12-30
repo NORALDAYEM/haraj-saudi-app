@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../control_kit.dart';
+import '../id_emblem.dart';
 import '../session.dart';
 import '../ui.dart';
 import 'users.dart' show readNumber, userName;
@@ -17,18 +18,11 @@ class IdsAdminPage extends StatelessWidget {
     return Loader(
       session: session,
       load: () => session.api.get('/api/admin/ids'),
-      builder: (context, d, reload) => _IdsView(key: ValueKey(jsonEncode([d['tiers'], d['reserved']])), session: session, data: d, onReload: reload),
+      builder: (context, d, reload) => _IdsView(key: ValueKey(jsonEncode([d['tiers'], d['reserved'], d['emblems']])), session: session, data: d, onReload: reload),
     );
   }
 }
 
-const _tierColors = {
-  'legend': [Color(0xFF7C3AED), Color(0xFFF5B942)],
-  'royal': [Color(0xFF8A6200), Color(0xFFF5B942)],
-  'diamond': [Color(0xFF0E7490), Color(0xFF818CF8)],
-  'gold': [Color(0xFFB45309), Color(0xFFFDE68A)],
-  'silver': [Color(0xFF64748B), Color(0xFFE2E8F0)],
-};
 const _roleColors = {
   'user': Color(0xFF64748B),
   'business': Color(0xFF0EA5E9),
@@ -55,6 +49,10 @@ class _IdsViewState extends State<_IdsView> {
     for (final t in _tiers) t['id'].toString(): TextEditingController(text: '${t['durationDays'] ?? 0}'),
   };
   late final Map<String, bool> _active = {for (final t in _tiers) t['id'].toString(): t['active'] != false};
+  late final List<Map<String, dynamic>> _emblems = asMapList(widget.data['emblems']);
+  late final Map<String, TextEditingController> _from = {
+    for (final e in _emblems) '${e['id']}': TextEditingController(text: '${e['from'] ?? 0}'),
+  };
   late final _reserved = TextEditingController(text: [for (final x in (widget.data['reserved'] as List? ?? const [])) '$x'].join('، '));
   bool _saving = false;
 
@@ -68,7 +66,7 @@ class _IdsViewState extends State<_IdsView> {
 
   @override
   void dispose() {
-    for (final c in [..._price.values, ..._days.values, _reserved, _grantId, _grantDays]) {
+    for (final c in [..._price.values, ..._days.values, ..._from.values, _reserved, _grantId, _grantDays]) {
       c.dispose();
     }
     super.dispose();
@@ -77,6 +75,7 @@ class _IdsViewState extends State<_IdsView> {
   late final String _before = _snapshot;
   String get _snapshot => jsonEncode([
         for (final t in _tiers) [_price[t['id']]!.text, _days[t['id']]!.text, _active[t['id']]],
+        for (final c in _from.values) c.text,
         _reserved.text,
       ]);
   bool get _dirty => _snapshot != _before;
@@ -85,7 +84,7 @@ class _IdsViewState extends State<_IdsView> {
   void initState() {
     super.initState();
     _before;
-    for (final c in [..._price.values, ..._days.values, _reserved]) {
+    for (final c in [..._price.values, ..._days.values, ..._from.values, _reserved]) {
       c.addListener(() => setState(() {}));
     }
   }
@@ -100,12 +99,19 @@ class _IdsViewState extends State<_IdsView> {
       if (days == null) return;
       tiers[id] = {'price': price, 'durationDays': days, 'active': _active[id] ?? true};
     }
+    final emblems = <String, num>{};
+    for (final e in _emblems) {
+      final n = readNumber(context, 'مبلغ الشعار «${e['label']}»', _from['${e['id']}']!.text);
+      if (n == null) return;
+      emblems['${e['id']}'] = n;
+    }
     setState(() => _saving = true);
     final ok = await runAction(
       context,
       widget.session,
       () => widget.session.api.put('/api/admin/ids/settings', {
         'tiers': tiers,
+        if (emblems.isNotEmpty) 'emblems': emblems,
         'reserved': _reserved.text.split(RegExp(r'[\s,،]+')).where((x) => x.trim().isNotEmpty).toList(),
       }),
       success: 'تم حفظ إعدادات الأرقام المميزة',
@@ -166,6 +172,7 @@ class _IdsViewState extends State<_IdsView> {
     final owners = asMapList(d['owners']);
     final sales = asMapList(d['sales']);
     final roles = asMapList(d['roles']);
+    final reserved = asMapList(d['adminNumbers']);
     final canManage = widget.session.can('ids.manage');
     final canGrant = widget.session.can('ids.grant');
     return UnsavedScope(
@@ -197,16 +204,19 @@ class _IdsViewState extends State<_IdsView> {
                 children: [
                   Row(
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(20),
-                          gradient: LinearGradient(colors: _tierColors[t['id']] ?? const [Colors.grey, Colors.white]),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(children: [
+                              Text('${t['label']}', style: const TextStyle(fontWeight: FontWeight.w900)),
+                              const SizedBox(width: 6),
+                              for (var i = 0; i < idTierRank('${t['id']}'); i++) Icon(Icons.star_rounded, size: 14, color: idTierColors('${t['id']}')[1]),
+                            ]),
+                            Text(t['id'] == 'custom' ? 'رقم يكتبه المستخدم بلا نمط مميز' : '${fmtNum(t['available'])} رقم للبيع', style: const TextStyle(color: AdminColors.muted)),
+                          ],
                         ),
-                        child: Text('${t['label']}', style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF1F1300))),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(child: Text('${fmtNum(t['available'])} رقم بهذا النمط', style: const TextStyle(color: AdminColors.muted))),
                       Switch(value: _active[t['id']] ?? true, onChanged: (v) => setState(() => _active[t['id'].toString()] = v)),
                     ],
                   ),
@@ -234,13 +244,45 @@ class _IdsViewState extends State<_IdsView> {
               ),
             ),
           ),
+        if (_emblems.isNotEmpty) ...[
+          const SectionHeader('شعارات التميز: تُمنح تلقائياً ولا تُباع'),
+          const Text('يظهر الشعار بجانب رقم المستخدم متى بلغت مشترياته من الزينة والأرقام وتمييز الإعلانات ونشرها المبلغ المكتوب، ويصله إشعار.', style: TextStyle(color: AdminColors.muted)),
+          const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                children: [
+                  for (final e in _emblems)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      child: Row(
+                        children: [
+                          IdTierEmblem('${e['id']}', size: 48),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: TextField(
+                              controller: _from['${e['id']}'],
+                              keyboardType: TextInputType.number,
+                              decoration: InputDecoration(labelText: '${e['label']}: من كم عملة مشتريات'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 8),
         TextField(
           controller: _reserved,
           maxLines: 3,
           decoration: const InputDecoration(
-            labelText: 'أرقام محجوزة لا تُباع (افصل بفاصلة)',
-            helperText: 'مثال: 1، 2، 100، 777 — يمكن منحها فقط من هنا',
+            labelText: 'أرقام إضافية تحجزها للإداريين (افصل بفاصلة)',
+            helperText: 'الأقصر من الحد والمتشابهة كلها محجوزة تلقائياً، ويُضبط ذلك من مركز التحكم.',
+            helperMaxLines: 2,
           ),
         ),
         const SizedBox(height: 10),
@@ -250,6 +292,21 @@ class _IdsViewState extends State<_IdsView> {
           label: Text(_saving ? 'جاري الحفظ...' : 'حفظ الدرجات والأسعار'),
         ),
         ],
+        SectionHeader('أرقام الإداريين المحجوزة (${reserved.length})'),
+        const Text('لا تظهر للبيع. اضغط رقماً متاحاً لمنحه من الخانة أدناه.', style: TextStyle(color: AdminColors.muted)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final x in reserved)
+              ActionChip(
+                avatar: Icon(Icons.star_rounded, size: 18, color: idTierColors('${x['tier']}')[1]),
+                label: Text('${x['holder']}'.isEmpty ? ltr('${x['id']}') : '${ltr('${x['id']}')} • ${x['holder']}'),
+                onPressed: !canGrant || '${x['holder']}'.isNotEmpty ? null : () => setState(() => _grantId.text = '${x['id']}'),
+              ),
+          ],
+        ),
         if (canGrant) const SectionHeader('منح رقم لمستخدم'),
         if (canGrant) Card(
           child: Padding(
@@ -311,10 +368,9 @@ class _IdsViewState extends State<_IdsView> {
         for (final o in owners)
           Card(
             child: ListTile(
-              leading: CircleAvatar(
-                backgroundColor: (_tierColors[o['tier']] ?? const [Colors.grey, Colors.white]).first,
-                child: const Icon(Icons.tag_rounded, color: Colors.white),
-              ),
+              leading: '${o['emblem'] ?? ''}'.isEmpty
+                  ? CircleAvatar(backgroundColor: idTierColors('${o['tier']}').first, child: const Icon(Icons.tag_rounded, color: Colors.white))
+                  : IdTierEmblem('${o['emblem']}', size: 42),
               title: Text('${o['id']}', textDirection: TextDirection.ltr, style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.2)),
               subtitle: Text('${o['name']} • منذ ${fmtDate(o['since'])}${o['expiresAt'] != null ? ' • حتى ${fmtDate(o['expiresAt'])}' : ' • دائم'}'),
               trailing: Text(o['grantedBy'] != null ? 'منحة' : '${fmtNum(o['price'])} عملة'),

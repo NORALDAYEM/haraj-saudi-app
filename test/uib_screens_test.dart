@@ -317,14 +317,22 @@ Map<String, Object> routes() => {
           {'id': 'royal', 'label': 'ملكي', 'price': 25000},
           {'id': 'gold', 'label': 'ذهبي', 'price': 9000},
         ],
+        'minLength': 5,
+        'emblems': [for (final (id, l, n) in const [('silver', 'فضي', 500), ('gold', 'ذهبي', 2500), ('diamond', 'ماسي', 8000), ('royal', 'ملكي', 20000), ('legend', 'أسطوري', 50000)]) {'id': id, 'label': l, 'from': n}],
+        'sections': [
+          for (final (t, l, n) in const [('legend', 'أسطوري', '90000'), ('royal', 'ملكي', '12321'), ('diamond', 'ماسي', '55517'), ('gold', 'ذهبي', '58391'), ('silver', 'فضي', '77712345')])
+            {'tier': t, 'label': l, 'price': 50000, 'items': [for (var i = 0; i < 4; i++) {'id': n, 'tier': t, 'price': 50000, 'durationDays': 365, 'tierLabel': l}]}
+        ],
+        'pick': {'id': '88812345', 'tier': 'custom', 'tierLabel': 'خاص', 'score': 21, 'price': 300, 'durationDays': 0, 'status': 'free'},
         'items': [
-          for (final t in ['legend', 'royal', 'diamond', 'gold', 'silver'])
-            {'id': '7777777', 'tier': t, 'price': 50000, 'durationDays': 365, 'tierLabel': 'أسطوري'}
+          for (final (t, l, n) in const [('legend', 'أسطوري', '90000'), ('royal', 'ملكي', '12321'), ('custom', 'خاص', '88812345')])
+            {'id': n, 'tier': t, 'price': 50000, 'durationDays': 365, 'tierLabel': l}
         ],
         'hasMore': true,
       },
       '/api/ids/me': {
-        'id': {'id': '7777777', 'base': '1234567', 'premium': true, 'tier': 'royal', 'expiresAt': inMin(60 * 24 * 20)}
+        'id': {'id': '7777777', 'base': '1234567', 'premium': true, 'tier': 'royal', 'emblem': 'diamond', 'expiresAt': inMin(60 * 24 * 20)},
+        'emblem': {'id': 'diamond', 'spent': 12400, 'next': {'id': 'royal', 'label': 'ملكي', 'from': 20000, 'need': 7600}},
       },
       '/api/me/purchases': {
         'items': [
@@ -486,7 +494,7 @@ void main() {
     'store_badges': ((st) => CosmeticStorePage(st, initialTab: 'nameBadge'), null, 1100),
     'store_covers': ((st) => CosmeticStorePage(st, initialTab: 'coverEffect'), null, 1100),
     'store_sheet': ((st) => CosmeticStorePage(st), (t) => t.tap(find.textContaining('رقم 2').first), 760),
-    'store_ids': ((st) => CosmeticStorePage(st, initialTab: 'ids'), null, 1200),
+    'store_ids': ((st) => CosmeticStorePage(st, initialTab: 'ids'), null, 2400),
     'store_mine': ((st) => CosmeticStorePage(st, initialTab: 'mine'), null, 1500),
     'edit_profile': ((st) => EditProfilePage(st), null, 2400),
     'media': (

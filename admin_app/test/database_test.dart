@@ -187,6 +187,9 @@ void main() {
       // قائمة الجداول طويلة، وعناصرها البعيدة تُبنى عند التمرير إليها.
       final item = find.widgetWithText(DropdownMenuItem<String>, option);
       if (item.evaluate().isEmpty) await t.scrollUntilVisible(item, 300, scrollable: find.byType(Scrollable).last);
+      // قد يكون العنصر مبنياً خارج الجزء الظاهر من القائمة.
+      await t.ensureVisible(item.last);
+      await _settle(t);
       await _tap(t, item);
     }
 

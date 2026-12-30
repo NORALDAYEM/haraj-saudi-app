@@ -14,7 +14,7 @@ process.env.ADMIN_PASSWORD = 'S3cure!pass';
 for (const k of ['DATABASE_URL', 'TWILIO_ACCOUNT_SID', 'TEXTBEE_API_KEY']) delete process.env[k];
 
 const { app, store } = require('../server');
-const { classify } = require('../ids');
+const { classify, scoreOf } = require('../ids');
 let server;
 let base;
 let owner;
@@ -44,13 +44,17 @@ after(() => {
 });
 
 test('ids: tiers by pattern', () => {
-  assert.equal(classify('777'), 'legend');
-  assert.equal(classify('7777'), 'legend');
-  assert.equal(classify('1234'), 'royal');
-  assert.equal(classify('5839'), 'diamond');
+  // الأقصر والأكثر تكراراً أفخم.
+  assert.equal(classify('55555'), 'legend');
+  assert.equal(classify('55557'), 'legend');
+  assert.equal(classify('12321'), 'royal');
+  assert.equal(classify('55517'), 'diamond');
+  assert.equal(classify('58391'), 'gold');
   assert.equal(classify('777777'), 'legend');
   assert.equal(classify('123123'), 'royal');
-  assert.equal(classify('77777777'), 'royal');
+  assert.equal(classify('77777777'), 'diamond');
+  assert.ok(scoreOf('55555') > scoreOf('55557') && scoreOf('55557') > scoreOf('55517') && scoreOf('55517') > scoreOf('58391'));
+  for (const d of ['3333333', '5555512']) assert.ok(scoreOf(d.slice(0, 5)) > scoreOf(d), 'fewer digits rank higher');
   assert.equal(classify('48213579'), null);
   assert.equal(classify('12'), null);
 });
@@ -90,8 +94,8 @@ test('ids: every user gets a stable 8-digit id; premium ids are bought, shown wi
   const prof = (await call('GET', `/api/users/${a.userId}`)).data;
   assert.equal((prof.profile || prof).pid.id, pick.id);
   assert.equal((await call('GET', `/api/ids/lookup/${pick.id}`)).data.userId, a.userId);
-  // رقم عادي غير معروض للبيع.
-  r = await call('POST', '/api/ids/buy', { id: '48213579' }, b.token);
+  // رقم محجوز للإداريين غير معروض للبيع.
+  r = await call('POST', '/api/ids/buy', { id: '777' }, b.token);
   assert.equal(r.data.code, 'ID_NOT_FOR_SALE');
 
   // الإدارة: مدة للفئة، ودور الإدارة بلون مختلف.
@@ -109,6 +113,76 @@ test('ids: every user gets a stable 8-digit id; premium ids are bought, shown wi
   const after = (await call('GET', '/api/ids/me', undefined, b.token)).data.id;
   assert.equal(after.premium, false);
   assert.match(after.id, /^\d{8}$/);
+});
+
+test('ids: the store never sells admin numbers, and a full custom number shows its status', async () => {
+  const u = await loginUser('+966557400021', 'مشتري خاص');
+  await call('POST', '/api/admin/grants', { userId: u.userId, coins: 50000, reason: 't' }, owner);
+  const home = (await call('GET', '/api/ids/store?home=1')).data;
+  assert.deepEqual(home.sections.map((x) => x.tier), ['legend', 'royal', 'diamond', 'gold', 'silver']);
+  assert.ok(home.sections.every((x) => x.items.length === 8 && x.items.every((i) => i.id.length >= 5 && !/^(\d)\1+$/.test(i.id))));
+  assert.ok((await call('GET', '/api/ids/store?len=6')).data.items.every((x) => x.id.length === 6));
+  // القصير والمتشابه كله للإداريين.
+  for (const id of ['7', '777', '1234', '77777', '888888']) {
+    const r = await call('POST', '/api/ids/buy', { id }, u.token);
+    assert.equal(r.data.code, 'ID_NOT_FOR_SALE', id);
+  }
+  assert.equal((await call('GET', '/api/ids/store?q=77777')).data.pick.status, 'reserved');
+  // رقم خاص بلا نمط: بسعر «خاص».
+  let pick = (await call('GET', '/api/ids/store?q=48213579')).data.pick;
+  assert.equal(pick.status, 'free');
+  assert.equal(pick.tier, 'custom');
+  const before = (await call('GET', '/api/ids/me', undefined, u.token)).data.balance;
+  const r = await call('POST', '/api/ids/buy', { id: '48213579' }, u.token);
+  assert.equal(r.status, 200);
+  assert.equal(r.data.balance, before - pick.price);
+  pick = (await call('GET', '/api/ids/store?q=48213579')).data.pick;
+  assert.equal(pick.status, 'taken');
+  // الجداول تتغير وحدها بعد الشراء: صاحب الرقم والبيع.
+  const { TABLES } = require('../db_schema');
+  assert.equal(TABLES.id_numbers.rows(store).find((x) => x.number === '48213579').user_id, u.userId);
+  assert.equal(TABLES.premium_ids.rows(store).find((x) => x.number === '48213579').user_id, u.userId);
+  assert.equal(TABLES.users.rows(store).find((x) => x.id === u.userId).premium_id, '48213579');
+  // الإدارة ترى المحجوز ومن يحمله وتغيّر الحد.
+  await call('PUT', '/api/admin/ids/settings', { reserved: ['65656'] }, owner);
+  const adm = (await call('GET', '/api/admin/ids', undefined, owner)).data;
+  assert.ok(adm.adminNumbers.some((x) => x.id === '77777' && x.why === 'top') && adm.adminNumbers.some((x) => x.id === '65656' && x.why === 'manual'));
+  assert.ok(adm.sales.some((x) => x.id === '48213579') && adm.revenue > 0);
+  assert.equal(TABLES.id_numbers.rows(store).find((x) => x.number === '65656').reserved, true);
+  assert.equal((await call('POST', '/api/ids/buy', { id: '65656' }, u.token)).data.code, 'ID_NOT_FOR_SALE');
+  assert.equal((await call('GET', '/api/admin/ids', undefined, u.token)).status, 401);
+});
+
+test('ids: emblems are granted automatically by premium spending, never sold', async () => {
+  const u = await loginUser('+966557400031', 'صاحب شعار');
+  await call('POST', '/api/admin/grants', { userId: u.userId, coins: 90000, reason: 't' }, owner);
+  let me = (await call('GET', '/api/ids/me', undefined, u.token)).data;
+  assert.equal(me.id.emblem, '', 'coins alone grant nothing');
+  assert.equal(me.emblem.next.id, 'silver');
+  // حدود مرتبة فقط، ومن الإدارة فقط.
+  const emblems = { silver: 200, gold: 1000, diamond: 40000, royal: 50000, legend: 60000 };
+  assert.equal((await call('PUT', '/api/admin/ids/settings', { emblems }, u.token)).status, 401);
+  assert.equal((await call('PUT', '/api/admin/ids/settings', { emblems: { ...emblems, gold: 100 } }, owner)).status, 400);
+  assert.equal((await call('PUT', '/api/admin/ids/settings', { emblems }, owner)).status, 200);
+  await call('PUT', '/api/admin/ids/settings', { tiers: { legend: { price: 30000 } } }, owner);
+  // رقم خاص رخيص يعطي الفضي فقط، ثم رقم أسطوري لا يعطي شعاراً أسطورياً بل ما يستحقه مجموع الشراء.
+  let r = await call('POST', '/api/ids/buy', { id: '48213571' }, u.token);
+  assert.equal(r.data.id.emblem, 'silver');
+  r = await call('POST', '/api/ids/buy', { id: '90000' }, u.token);
+  assert.equal(r.data.id.tier, 'legend');
+  assert.equal(r.data.id.emblem, 'gold');
+  assert.equal(r.data.emblem.next.need, 40000 - r.data.emblem.spent);
+  assert.ok(store.notifications.some((n) => n.audience === u.userId && n.body.includes('ذهبي')));
+  assert.equal((await call('GET', `/api/users/${u.userId}`)).data.profile.pid.emblem, 'gold');
+  const { TABLES } = require('../db_schema');
+  const row = () => TABLES.id_emblems.rows(store).find((x) => x.user_id === u.userId);
+  assert.equal(row().emblem, 'gold');
+  // استرداد العملات يعيد حساب الشعار.
+  const entry = store.grants.filter((g) => g.userId === u.userId && g.type === 'SPEND').pop();
+  store.grants.push({ id: 'gtest', type: 'REFUND', userId: u.userId, coins: entry.coins, section: 'ids', refundOf: entry.id, recordedAt: new Date().toISOString() });
+  me = (await call('GET', '/api/ids/me', undefined, u.token)).data;
+  assert.equal(me.id.emblem, 'silver');
+  assert.equal(me.emblem.spent, row().spent);
 });
 
 test('purchases: timed decorations expire and appear in my purchases', async () => {

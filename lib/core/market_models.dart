@@ -378,6 +378,8 @@ class PublicIdInfo {
   final bool premium;
   final String tier; // legend | royal | diamond | gold | silver
   final String tierLabel;
+  /// شعار التميز الممنوح تلقائياً حسب المشتريات، أو فارغ.
+  final String emblem;
   final String role; // user | business | moderator | admin
   final String roleLabel;
   final DateTime? expiresAt;
@@ -387,6 +389,7 @@ class PublicIdInfo {
     this.premium = false,
     this.tier = '',
     this.tierLabel = '',
+    this.emblem = '',
     this.role = 'user',
     this.roleLabel = '',
     this.expiresAt,
@@ -402,6 +405,7 @@ class PublicIdInfo {
       premium: raw['premium'] == true,
       tier: raw['tier']?.toString() ?? '',
       tierLabel: raw['tierLabel']?.toString() ?? '',
+      emblem: raw['emblem']?.toString() ?? '',
       role: raw['role']?.toString() ?? 'user',
       roleLabel: raw['roleLabel']?.toString() ?? '',
       expiresAt: DateTime.tryParse(raw['expiresAt']?.toString() ?? ''),

@@ -3297,11 +3297,14 @@ class HarajState extends ChangeNotifier with ListingFinder {
 
   // ── رقم المعرّف (ID) والأرقام المميزة ──
   PublicIdInfo? myPid;
+  /// تقدمي نحو شعار التميز التالي: {id, spent, next}.
+  Map<String, dynamic>? myEmblem;
 
   Future<PublicIdInfo?> fetchMyId() async {
     _requireLiveSession();
     final data = await api.get('/api/ids/me');
     myPid = PublicIdInfo.fromJson(data['id']) ?? myPid;
+    myEmblem = data['emblem'] is Map ? Map<String, dynamic>.from(data['emblem'] as Map) : null;
     _applyBalance(data);
     notifyListeners();
     return myPid;
@@ -3311,6 +3314,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
     _requireLiveSession();
     final data = await api.post('/api/ids/buy', {'id': id});
     myPid = PublicIdInfo.fromJson(data['id']) ?? myPid;
+    myEmblem = data['emblem'] is Map ? Map<String, dynamic>.from(data['emblem'] as Map) : null;
     _applyBalance(data);
     notifyListeners();
     return myPid;
