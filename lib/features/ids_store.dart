@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:haraj_admin/id_emblem.dart';
+
 import '../core/ui_text.dart';
 import 'package:flutter/services.dart';
 
@@ -27,22 +29,13 @@ IconData idRoleIcon(String role) => switch (role) {
       _ => Icons.tag_rounded,
     };
 
-/// ألوان درجة الرقم المميز.
-List<Color> idTierColors(String tier) => switch (tier) {
-      'legend' => const [Color(0xFF7C3AED), Color(0xFFF5B942), Color(0xFFEC4899), Color(0xFF7C3AED)],
-      'royal' => const [Color(0xFF8A6200), Color(0xFFFFE08A), Color(0xFFF5B942), Color(0xFF8A6200)],
-      'diamond' => const [Color(0xFF0E7490), Color(0xFFBAE6FD), Color(0xFF818CF8), Color(0xFF0E7490)],
-      'gold' => const [Color(0xFFB45309), Color(0xFFFDE68A), Color(0xFFB45309)],
-      'silver' => const [Color(0xFF64748B), Color(0xFFF1F5F9), Color(0xFF64748B)],
-      _ => const [Color(0xFF334155), Color(0xFF64748B)],
-    };
-
 String idTierName(String tier) => switch (tier) {
       'legend' => 'أسطوري',
       'royal' => 'ملكي',
       'diamond' => 'ماسي',
       'gold' => 'ذهبي',
       'silver' => 'فضي',
+      'custom' => 'خاص',
       _ => '',
     };
 
@@ -84,7 +77,7 @@ class _IdChipState extends State<IdChip> with SingleTickerProviderStateMixin {
     final pid = widget.pid;
     final role = idRoleColors(pid.role);
     final fill = pid.premium ? idTierColors(pid.tier) : role;
-    final light = pid.premium && (pid.tier == 'royal' || pid.tier == 'gold' || pid.tier == 'silver' || pid.tier == 'diamond');
+    final light = pid.premium && (pid.tier == 'royal' || pid.tier == 'gold' || pid.tier == 'silver' || pid.tier == 'diamond' || pid.tier == 'custom');
     final ink = light ? const Color(0xFF1F1300) : Colors.white;
     final s = widget.size;
     return Semantics(
@@ -140,7 +133,7 @@ class _IdChipState extends State<IdChip> with SingleTickerProviderStateMixin {
                   ),
                   if (pid.premium) ...[
                     SizedBox(width: s * 0.3),
-                    Icon(Icons.diamond_rounded, size: s, color: ink),
+                    IdTierEmblem(pid.tier, size: s * 1.35, stars: false),
                   ],
                 ],
               ),
@@ -167,6 +160,11 @@ class _IdStoreViewState extends State<IdStoreView> {
   final _q = TextEditingController();
   Timer? _debounce;
   String _tier = '';
+  int _len = 0;
+  int _seq = 0;
+  int _min = 5;
+  Map<String, dynamic>? _pick;
+  List<Map<String, dynamic>> _sections = const [];
   List<Map<String, dynamic>> _tiers = const [];
   final List<Map<String, dynamic>> _items = [];
   int _page = 0;
@@ -196,21 +194,25 @@ class _IdStoreViewState extends State<IdStoreView> {
       _page = 0;
       _items.clear();
     }
+    final seq = ++_seq;
     setState(() => _loading = true);
     try {
       final q = normalizeDigits(_q.text).replaceAll(RegExp(r'\D'), '');
-      final d = await st.api.get('/api/ids/store?page=$_page${_tier.isEmpty ? '' : '&tier=$_tier'}${q.isEmpty ? '' : '&q=$q'}');
-      if (!mounted) return;
+      final d = await st.api.get('/api/ids/store?home=1&page=$_page${_tier.isEmpty ? '' : '&tier=$_tier'}${_len == 0 ? '' : '&len=$_len'}${q.isEmpty ? '' : '&q=$q'}');
+      if (!mounted || seq != _seq) return;
       setState(() {
         _tiers = [for (final t in (d['tiers'] as List? ?? const [])) if (t is Map) Map<String, dynamic>.from(t)];
         _items.addAll([for (final x in (d['items'] as List? ?? const [])) if (x is Map) Map<String, dynamic>.from(x)]);
+        _sections = [for (final x in (d['sections'] as List? ?? const [])) if (x is Map) Map<String, dynamic>.from(x)];
+        if (_page == 0) _pick = d['pick'] is Map ? Map<String, dynamic>.from(d['pick'] as Map) : null;
+        _min = (d['minLength'] as num?)?.toInt() ?? 5;
         _hasMore = d['hasMore'] == true;
         _error = null;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = friendlyError(e));
+      if (mounted && seq == _seq) setState(() => _error = friendlyError(e));
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && seq == _seq) setState(() => _loading = false);
     }
   }
 
@@ -235,7 +237,7 @@ class _IdStoreViewState extends State<IdStoreView> {
       await st.buyPremiumId(id);
       if (!mounted) return;
       showAppSnack(context, 'مبروك! صار رقمك $id');
-      setState(() => _items.removeWhere((e) => e['id'] == id));
+      _load(reset: true);
     } catch (e) {
       if (mounted) showCoinError(context, st, e);
     } finally {
@@ -289,6 +291,19 @@ class _IdStoreViewState extends State<IdStoreView> {
     );
   }
 
+  /// رقم بخط الدرجة وتدرج لونها.
+  Widget _number(String id, String tier, double size) => FittedBox(
+        fit: BoxFit.scaleDown,
+        child: ShaderMask(
+          shaderCallback: (r) => LinearGradient(colors: idTierColors(tier)).createShader(r),
+          child: Text(
+            id,
+            textDirection: TextDirection.ltr,
+            style: TextStyle(color: Colors.white, fontSize: size, fontWeight: FontWeight.w900, letterSpacing: 2),
+          ),
+        ),
+      );
+
   Widget _offer(Map<String, dynamic> x) {
     final tier = x['tier']?.toString() ?? '';
     final colors = idTierColors(tier);
@@ -298,32 +313,22 @@ class _IdStoreViewState extends State<IdStoreView> {
       accent: colors[1],
       child: Column(
         children: [
-          SizedBox(
-            width: double.infinity,
-            child: Wrap(
-              spacing: 4,
-              runSpacing: 4,
-              children: [
-                TagChip(x['tierLabel']?.toString() ?? idTierName(tier), color: colors[1]),
-                if (days > 0) TagChip('$days يوم', icon: Icons.timer_outlined, color: Colors.white70),
-              ],
-            ),
-          ),
-          Expanded(
-            child: Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: ShaderMask(
-                  shaderCallback: (r) => LinearGradient(colors: colors).createShader(r),
-                  child: Text(
-                    id,
-                    textDirection: TextDirection.ltr,
-                    style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w900, letterSpacing: 2),
-                  ),
+          Row(
+            children: [
+              IdTierEmblem(tier, size: 38),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(x['tierLabel']?.toString() ?? idTierName(tier), maxLines: 1, overflow: TextOverflow.ellipsis, style: context.txStrong.copyWith(color: colors[1])),
+                    Text(days > 0 ? '$days يوم' : 'دائم', maxLines: 1, overflow: TextOverflow.ellipsis, style: context.txSub),
+                  ],
                 ),
               ),
-            ),
+            ],
           ),
+          Expanded(child: Center(child: _number(id, tier, 30))),
           StoreButton(
             label: '',
             coins: (x['price'] as num?)?.toInt() ?? 0,
@@ -335,8 +340,119 @@ class _IdStoreViewState extends State<IdStoreView> {
     );
   }
 
+  /// الرقم الذي كتبه المستخدم كاملاً: متاح بسعره، أو مأخوذ، أو محجوز.
+  Widget _pickCard(Map<String, dynamic> x) {
+    final tier = x['tier']?.toString() ?? '';
+    final free = x['status'] == 'free';
+    final (String note, Color color) = switch (x['status']) {
+      'free' => ('متاح لك الآن', const Color(0xFF34D399)),
+      'taken' => ('مأخوذ من مستخدم آخر', const Color(0xFFF87171)),
+      'reserved' => ('محجوز للإدارة', StoreTone.gold),
+      _ => ('غير معروض للبيع حالياً', Colors.white70),
+    };
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+      child: StoreCard(
+        accent: color,
+        selected: free,
+        child: Column(
+          children: [
+            Row(
+              children: [
+                IdTierEmblem(tier, size: 56),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _number(x['id'].toString(), tier, 34),
+                      Text(note, style: context.txStrong.copyWith(color: color)),
+                      if (x['score'] != null) Text('${x['tierLabel']} • الفخامة ${x['score']} من 100', style: context.txSub),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (free) ...[
+              const SizedBox(height: 12),
+              StoreButton(
+                label: '',
+                coins: (x['price'] as num?)?.toInt() ?? 0,
+                busy: _busy == x['id'],
+                onPressed: _busy == null ? () => _buy(x) : null,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// قسم درجة في واجهة المتجر: شعارها وسعرها، وأفخم أرقامها، و«عرض الكل».
+  Widget _section(Map<String, dynamic> s) {
+    final tier = s['tier'].toString();
+    final items = [for (final x in (s['items'] as List? ?? const [])) if (x is Map) Map<String, dynamic>.from(x)];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 16, 4, 8),
+          child: Row(
+            children: [
+              IdTierEmblem(tier, size: 44),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(s['label'].toString(), style: context.txCard.copyWith(color: idTierColors(tier)[1])),
+                    Text('${s['price']} عملة', style: context.txSub),
+                  ],
+                ),
+              ),
+              TextButton(
+                onPressed: () => _filter(tier: tier),
+                child: const Text('عرض الكل', style: TextStyle(color: StoreTone.gold)),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: _cardHeight,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            itemCount: items.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (_, i) => SizedBox(width: 168, child: _offer(items[i])),
+          ),
+        ),
+      ],
+    );
+  }
+
+  double get _cardHeight => 118 + MediaQuery.textScalerOf(context).scale(76);
+
+  void _filter({String? tier, int? len}) {
+    setState(() {
+      _tier = tier ?? _tier;
+      _len = len ?? _len;
+    });
+    _load(reset: true);
+  }
+
+  Widget _chip(Widget label, bool on, VoidCallback tap, {Widget? avatar}) => PickChip.of(
+        label,
+        avatar: avatar,
+        selected: on,
+        onColor: StoreTone.gold,
+        onInk: StoreTone.onGold,
+        onSelected: (_) => tap(),
+      );
+
   @override
   Widget build(BuildContext context) {
+    const pad = EdgeInsets.symmetric(horizontal: 12);
     return AnimatedBuilder(
       animation: st,
       builder: (context, _) => AppRefresh(
@@ -350,7 +466,7 @@ class _IdStoreViewState extends State<IdStoreView> {
                 child: CompactSearch(
                   controller: _q,
                   keyboardType: TextInputType.number,
-                  hint: 'ابحث برقم، مثل 777',
+                  hint: 'اكتب رقمك الخاص من $_min إلى 8 خانات',
                   onSearch: () => _load(reset: true),
                   onChanged: (_) {
                     _debounce?.cancel();
@@ -359,25 +475,30 @@ class _IdStoreViewState extends State<IdStoreView> {
                 ),
               ),
             ),
+            if (_pick != null) SliverToBoxAdapter(child: _pickCard(_pick!)),
             SliverToBoxAdapter(
-              child: PickRow(padding: const EdgeInsets.symmetric(horizontal: 12), [
-                for (final t in [<String, dynamic>{'id': '', 'label': 'الكل'}, ..._tiers])
-                  PickChip.of(
-                    Text(t['price'] == null ? '${t['label']}' : '${t['label']} • ${t['price']}'),
-                    selected: _tier == t['id'],
-                    onColor: StoreTone.gold,
-                    onInk: StoreTone.onGold,
-                    onSelected: (_) {
-                      setState(() => _tier = t['id'].toString());
-                      _load(reset: true);
-                    },
-                  ),
+              child: PickRow(padding: pad, [
+                _chip(const Text('الكل'), _tier.isEmpty, () => _filter(tier: '')),
+                for (final t in _tiers)
+                  // «خاص» لا قائمة له: يكتبه المستخدم في الخانة أعلاه.
+                  if (t['id'] != 'custom')
+                    _chip(Text('${t['label']}'), _tier == t['id'], () => _filter(tier: t['id'].toString()), avatar: IdTierEmblem(t['id'].toString(), size: 20, stars: false)),
               ]),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: PickRow(padding: pad, [
+                  _chip(const Text('كل الأطوال'), _len == 0, () => _filter(len: 0)),
+                  for (var n = _min; n <= 8; n++) _chip(Text('$n خانات'), _len == n, () => _filter(len: n)),
+                ]),
+              ),
             ),
             if (_error != null)
               SliverToBoxAdapter(child: StateView.error(_error!, () => _load(reset: true)))
-            else if (!_loading && _items.isEmpty)
+            else if (!_loading && _items.isEmpty && _sections.isEmpty && _pick == null)
               const SliverToBoxAdapter(child: StateView.empty(Icons.search_off_rounded, 'لا توجد أرقام متاحة بهذا البحث')),
+            if (_error == null) SliverList.builder(itemCount: _sections.length, itemBuilder: (_, i) => _section(_sections[i])),
             SliverPadding(
               padding: const EdgeInsets.all(12),
               sliver: SliverGrid.builder(
@@ -385,10 +506,10 @@ class _IdStoreViewState extends State<IdStoreView> {
                   maxCrossAxisExtent: 220,
                   mainAxisSpacing: 12,
                   crossAxisSpacing: 12,
-                  mainAxisExtent: 130 + MediaQuery.textScalerOf(context).scale(64),
+                  mainAxisExtent: _cardHeight,
                 ),
-                itemCount: _items.length,
-                itemBuilder: (_, i) => _offer(_items[i]),
+                itemCount: _shown.length,
+                itemBuilder: (_, i) => _offer(_shown[i]),
               ),
             ),
             SliverToBoxAdapter(
@@ -412,6 +533,9 @@ class _IdStoreViewState extends State<IdStoreView> {
       ),
     );
   }
+
+  /// الرقم المكتوب ظاهر في بطاقته، فلا يتكرر في القائمة.
+  List<Map<String, dynamic>> get _shown => _pick == null ? _items : [for (final x in _items) if (x['id'] != _pick!['id']) x];
 }
 
 // ─────────────────────────── مشترياتي ───────────────────────────

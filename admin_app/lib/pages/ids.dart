@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../control_kit.dart';
+import '../id_emblem.dart';
 import '../session.dart';
 import '../ui.dart';
 import 'users.dart' show readNumber, userName;
@@ -22,13 +23,6 @@ class IdsAdminPage extends StatelessWidget {
   }
 }
 
-const _tierColors = {
-  'legend': [Color(0xFF7C3AED), Color(0xFFF5B942)],
-  'royal': [Color(0xFF8A6200), Color(0xFFF5B942)],
-  'diamond': [Color(0xFF0E7490), Color(0xFF818CF8)],
-  'gold': [Color(0xFFB45309), Color(0xFFFDE68A)],
-  'silver': [Color(0xFF64748B), Color(0xFFE2E8F0)],
-};
 const _roleColors = {
   'user': Color(0xFF64748B),
   'business': Color(0xFF0EA5E9),
@@ -166,6 +160,7 @@ class _IdsViewState extends State<_IdsView> {
     final owners = asMapList(d['owners']);
     final sales = asMapList(d['sales']);
     final roles = asMapList(d['roles']);
+    final reserved = asMapList(d['adminNumbers']);
     final canManage = widget.session.can('ids.manage');
     final canGrant = widget.session.can('ids.grant');
     return UnsavedScope(
@@ -197,16 +192,17 @@ class _IdsViewState extends State<_IdsView> {
                 children: [
                   Row(
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(20),
-                          gradient: LinearGradient(colors: _tierColors[t['id']] ?? const [Colors.grey, Colors.white]),
+                      IdTierEmblem('${t['id']}', size: 44),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('${t['label']}', style: const TextStyle(fontWeight: FontWeight.w900)),
+                            Text(t['id'] == 'custom' ? 'رقم يكتبه المستخدم بلا نمط مميز' : '${fmtNum(t['available'])} رقم للبيع', style: const TextStyle(color: AdminColors.muted)),
+                          ],
                         ),
-                        child: Text('${t['label']}', style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF1F1300))),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(child: Text('${fmtNum(t['available'])} رقم بهذا النمط', style: const TextStyle(color: AdminColors.muted))),
                       Switch(value: _active[t['id']] ?? true, onChanged: (v) => setState(() => _active[t['id'].toString()] = v)),
                     ],
                   ),
@@ -239,8 +235,9 @@ class _IdsViewState extends State<_IdsView> {
           controller: _reserved,
           maxLines: 3,
           decoration: const InputDecoration(
-            labelText: 'أرقام محجوزة لا تُباع (افصل بفاصلة)',
-            helperText: 'مثال: 1، 2، 100، 777 — يمكن منحها فقط من هنا',
+            labelText: 'أرقام إضافية تحجزها للإداريين (افصل بفاصلة)',
+            helperText: 'الأقصر من الحد والمتشابهة كلها محجوزة تلقائياً، ويُضبط ذلك من مركز التحكم.',
+            helperMaxLines: 2,
           ),
         ),
         const SizedBox(height: 10),
@@ -250,6 +247,21 @@ class _IdsViewState extends State<_IdsView> {
           label: Text(_saving ? 'جاري الحفظ...' : 'حفظ الدرجات والأسعار'),
         ),
         ],
+        SectionHeader('أرقام الإداريين المحجوزة (${reserved.length})'),
+        const Text('لا تظهر للبيع. اضغط رقماً متاحاً لمنحه من الخانة أدناه.', style: TextStyle(color: AdminColors.muted)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final x in reserved)
+              ActionChip(
+                avatar: IdTierEmblem('${x['tier']}', size: 22, stars: false),
+                label: Text('${x['holder']}'.isEmpty ? ltr('${x['id']}') : '${ltr('${x['id']}')} • ${x['holder']}'),
+                onPressed: !canGrant || '${x['holder']}'.isNotEmpty ? null : () => setState(() => _grantId.text = '${x['id']}'),
+              ),
+          ],
+        ),
         if (canGrant) const SectionHeader('منح رقم لمستخدم'),
         if (canGrant) Card(
           child: Padding(
@@ -311,10 +323,7 @@ class _IdsViewState extends State<_IdsView> {
         for (final o in owners)
           Card(
             child: ListTile(
-              leading: CircleAvatar(
-                backgroundColor: (_tierColors[o['tier']] ?? const [Colors.grey, Colors.white]).first,
-                child: const Icon(Icons.tag_rounded, color: Colors.white),
-              ),
+              leading: IdTierEmblem('${o['tier']}', size: 42),
               title: Text('${o['id']}', textDirection: TextDirection.ltr, style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.2)),
               subtitle: Text('${o['name']} • منذ ${fmtDate(o['since'])}${o['expiresAt'] != null ? ' • حتى ${fmtDate(o['expiresAt'])}' : ' • دائم'}'),
               trailing: Text(o['grantedBy'] != null ? 'منحة' : '${fmtNum(o['price'])} عملة'),

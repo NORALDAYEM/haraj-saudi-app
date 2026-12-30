@@ -367,7 +367,7 @@ const partners = registerPartnerRoutes(app, { store, saveStore, requireAppKey, a
 adminApi.business.register(app, {
   ...adminApi, requireAppKey, phoneFor: adminAccess.phoneFor, geo: adminAccess.geo, normalizePhone, userIdForPhone, publicListing: marketplace.publicListing, photoUrl: (u) => partners.PRIVATE_MEDIA.test(u),
 });
-const ids = registerIdRoutes(app, { store, saveStore, requireAppKey, adminApi });
+const ids = registerIdRoutes(app, { store, saveStore, requireAppKey, adminApi, control });
 registerCommentRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: marketplace.isVerified, badges, control });
 // روابط السير الذاتية تُفتح في متصفح الجوال بلا ترويسة دخول، فتُوقّع لمدة قصيرة لمن يحق له رؤيتها.
 const MEDIA_LINK_MS = 2 * 60 * 60 * 1000;
