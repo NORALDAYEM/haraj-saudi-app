@@ -22,13 +22,6 @@ List<Color> idRoleColors(String role) => switch (role) {
       _ => const [Color(0xFF334155), Color(0xFF64748B)],
     };
 
-IconData idRoleIcon(String role) => switch (role) {
-      'admin' => Icons.admin_panel_settings_rounded,
-      'moderator' => Icons.shield_rounded,
-      'business' => Icons.business_center_rounded,
-      _ => Icons.tag_rounded,
-    };
-
 String idTierName(String tier) => switch (tier) {
       'legend' => 'أسطوري',
       'royal' => 'ملكي',
@@ -39,31 +32,43 @@ String idTierName(String tier) => switch (tier) {
       _ => '',
     };
 
-/// شارة رقم المعرّف بجانب الاسم. المميز يلمع بلون درجته، والعادي بلون نوع الحساب.
-class IdChip extends StatefulWidget {
-  final PublicIdInfo pid;
+/// أرقام المعرّف حرة: كل خانة منفصلة بلونها وتأثيرها، بلا خلفية ولا إطار أبداً.
+/// حافة الرقم الداكنة جزء من رسمه لتبقى واضحة فوق أي صورة أو ثيم.
+class IdNumber extends StatefulWidget {
+  final String id;
+  final String tier;
   final double size;
-  final VoidCallback? onTap;
-  const IdChip({super.key, required this.pid, this.size = 12, this.onTap});
+
+  /// لون الرقم العادي حسب نوع الحساب.
+  final Color? color;
+
+  /// اللمعان والتموج. يُوقف في القوائم الطويلة ومع «تقليل الحركة».
+  final bool motion;
+  const IdNumber(this.id, {super.key, this.tier = '', this.size = 14, this.color, this.motion = true});
 
   @override
-  State<IdChip> createState() => _IdChipState();
+  State<IdNumber> createState() => _IdNumberState();
 }
 
-class _IdChipState extends State<IdChip> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600));
+class _IdNumberState extends State<IdNumber> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 3200));
 
-  @override
-  void initState() {
-    super.initState();
-    if (widget.pid.premium) _c.repeat();
+  void _sync() {
+    final on = widget.motion && widget.tier.isNotEmpty && !MediaQuery.disableAnimationsOf(context);
+    if (on == _c.isAnimating) return;
+    on ? _c.repeat() : _c.stop();
   }
 
   @override
-  void didUpdateWidget(covariant IdChip old) {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant IdNumber old) {
     super.didUpdateWidget(old);
-    if (widget.pid.premium && !_c.isAnimating) _c.repeat();
-    if (!widget.pid.premium && _c.isAnimating) _c.stop();
+    _sync();
   }
 
   @override
@@ -72,73 +77,121 @@ class _IdChipState extends State<IdChip> with SingleTickerProviderStateMixin {
     super.dispose();
   }
 
+  /// لون الخانة: طيف كامل للأسطوري، وتدرج معدن الدرجة لغيره.
+  List<Color> _ink(int i, int n) => switch (widget.tier) {
+        'legend' => [
+            HSLColor.fromAHSL(1, (265 + 300 * i / n) % 360, 0.95, 0.80).toColor(),
+            HSLColor.fromAHSL(1, (265 + 300 * i / n) % 360, 0.92, 0.55).toColor(),
+          ],
+        'royal' => const [Color(0xFFFFF3C4), Color(0xFFF5B942), Color(0xFFD97706)],
+        'diamond' => const [Color(0xFFF0FBFF), Color(0xFF67D3F5), Color(0xFF6366F1)],
+        'gold' => const [Color(0xFFFFE0A3), Color(0xFFF59E0B), Color(0xFFC2570C)],
+        'silver' => const [Color(0xFFFFFFFF), Color(0xFFCBD5E1), Color(0xFF94A3B8)],
+        _ => const [Color(0xFFB9FBEA), Color(0xFF2DD4BF)],
+      };
+
+  Color get _edge => switch (widget.tier) {
+        'legend' => const Color(0xFF3B0764),
+        'royal' || 'gold' => const Color(0xFF5A2A02),
+        'diamond' => const Color(0xFF172554),
+        'silver' => const Color(0xFF1E293B),
+        _ => const Color(0xFF083F3A),
+      };
+
   @override
   Widget build(BuildContext context) {
-    final pid = widget.pid;
-    final role = idRoleColors(pid.role);
-    final fill = pid.premium ? idTierColors(pid.tier) : role;
-    final light = pid.premium && (pid.tier == 'royal' || pid.tier == 'gold' || pid.tier == 'silver' || pid.tier == 'diamond' || pid.tier == 'custom');
-    final ink = light ? const Color(0xFF1F1300) : Colors.white;
     final s = widget.size;
+    if (widget.tier.isEmpty) {
+      return Text(widget.id,
+          textDirection: TextDirection.ltr, style: TextStyle(color: widget.color, fontSize: s, fontWeight: FontWeight.w900, letterSpacing: s * 0.08));
+    }
+    final digits = widget.id.split('');
+    final base = TextStyle(fontSize: s, fontWeight: FontWeight.w900, height: 1.25);
+    final edge = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(1.4, s * 0.12)
+      ..strokeJoin = StrokeJoin.round
+      ..color = _edge;
+    final glow = idTierColors(widget.tier)[1];
+    final wave = widget.tier == 'legend' || widget.tier == 'royal' ? s * 0.07 : 0.0;
+    return Semantics(
+      label: widget.id,
+      excludeSemantics: true,
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (context, _) => Row(
+          mainAxisSize: MainAxisSize.min,
+          textDirection: TextDirection.ltr,
+          children: [
+            for (final (i, d) in digits.indexed)
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: s * 0.05),
+                child: Transform.translate(
+                  offset: Offset(0, _c.isAnimating ? math.sin((_c.value * 2 - i / digits.length) * math.pi * 2) * wave : 0),
+                  child: Stack(
+                    children: [
+                      // توهج خفيف بلون الدرجة ثم حافة الرقم.
+                      RawText(d, style: base.copyWith(foreground: edge, shadows: [Shadow(color: glow.withValues(alpha: 0.55), blurRadius: s * 0.35)])),
+                      ShaderMask(
+                        blendMode: BlendMode.srcIn,
+                        shaderCallback: (r) {
+                          final ink = _ink(i, digits.length);
+                          // لمعة تمر على الخانات واحدة بعد أخرى.
+                          final shine = _c.isAnimating ? math.max(0.0, 1 - ((_c.value * (digits.length + 4) - 2 - i).abs())) : 0.0;
+                          return LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [for (final c in ink) Color.lerp(c, Colors.white, shine * 0.75)!],
+                          ).createShader(r);
+                        },
+                        child: RawText(d, style: base.copyWith(color: Colors.white)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// رقم المعرّف بجانب الاسم مع شعار التميز: أرقام حرة، ولون «ID» يوضح نوع الحساب.
+class IdChip extends StatelessWidget {
+  final PublicIdInfo pid;
+  final double size;
+  final VoidCallback? onTap;
+  const IdChip({super.key, required this.pid, this.size = 12, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final role = dark ? Color.lerp(idRoleColors(pid.role).last, Colors.white, 0.35)! : idRoleColors(pid.role).first;
     return Semantics(
       label: 'رقم المعرّف ${pid.id}',
       button: true,
       child: GestureDetector(
-        onTap: widget.onTap ??
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap ??
             () {
               Clipboard.setData(ClipboardData(text: pid.id));
               showAppSnack(context, 'نُسخ الرقم ${pid.id}');
             },
-        child: AnimatedBuilder(
-          animation: _c,
-          builder: (context, _) {
-            final t = _c.value;
-            return Container(
-              padding: EdgeInsetsDirectional.fromSTEB(s * 0.35, s * 0.18, s * 0.6, s * 0.18),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(s * 2),
-                gradient: LinearGradient(
-                  colors: fill,
-                  begin: Alignment(-1 + 2 * t, -0.4),
-                  end: Alignment(1 + 2 * t, 0.4),
-                  tileMode: TileMode.mirror,
-                ),
-                // إطار بلون نوع الحساب يميز المستخدم عن الأعمال عن المشرف عن الإدارة.
-                border: Border.all(color: role.last, width: pid.premium ? 1.6 : 1),
-                boxShadow: pid.premium
-                    ? [BoxShadow(color: fill[1].withValues(alpha: 0.45 + 0.2 * math.sin(t * math.pi * 2).abs()), blurRadius: 8)]
-                    : null,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: EdgeInsets.all(s * 0.15),
-                    decoration: BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: role)),
-                    child: Icon(idRoleIcon(pid.role), size: s * 0.95, color: Colors.white),
-                  ),
-                  SizedBox(width: s * 0.35),
-                  Text('ID',
-                      style: TextStyle(color: ink.withValues(alpha: 0.75), fontSize: math.max(11, s * 0.8), fontWeight: FontWeight.w900)),
-                  SizedBox(width: s * 0.3),
-                  Text(
-                    pid.id,
-                    textDirection: TextDirection.ltr,
-                    style: TextStyle(
-                      color: ink,
-                      fontSize: s * (pid.premium ? 1.1 : 1),
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: pid.premium ? 1.6 : 0.6,
-                    ),
-                  ),
-                  if (pid.emblem.isNotEmpty) ...[
-                    SizedBox(width: s * 0.3),
-                    IdTierEmblem(pid.emblem, size: s * 1.35, stars: false),
-                  ],
-                ],
-              ),
-            );
-          },
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: size * 0.2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('ID', style: TextStyle(color: role, fontSize: math.max(11, size * 0.85), fontWeight: FontWeight.w900)),
+              SizedBox(width: size * 0.35),
+              IdNumber(pid.id, tier: pid.premium ? pid.tier : '', size: size * (pid.premium ? 1.35 : 1.05), color: role),
+              if (pid.emblem.isNotEmpty) ...[
+                SizedBox(width: size * 0.35),
+                IdTierEmblem(pid.emblem, size: size * 1.7, stars: false),
+              ],
+            ],
+          ),
         ),
       ),
     );
@@ -249,14 +302,8 @@ class _IdStoreViewState extends State<IdStoreView> {
 
   Widget _header() {
     final pid = st.myPid;
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        gradient: StoreTone.stage,
-        border: Border.all(color: StoreTone.gold.withValues(alpha: 0.5)),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -270,7 +317,7 @@ class _IdStoreViewState extends State<IdStoreView> {
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                IdChip(pid: pid, size: 16),
+                FittedBox(fit: BoxFit.scaleDown, child: IdChip(pid: pid, size: 22)),
                 if (pid.premium && pid.base.isNotEmpty && pid.base != pid.id)
                   Text('رقمك الأساسي ${pid.base}', style: context.txSub),
               ],
@@ -279,7 +326,7 @@ class _IdStoreViewState extends State<IdStoreView> {
           Text(
             'لكل حساب رقم ثابت لا يتغير إلا بشراء رقم جديد، وعند الشراء يُترك رقمك القديم لمستخدم جديد. '
             'الرقم المميز يظهر بجانب اسمك في كل مكان، '
-            'ولونه يوضح نوع الحساب: رمادي للمستخدم، أزرق للأعمال، أخضر للمشرف، أحمر ذهبي للإدارة.',
+            'ولون كلمة ID يوضح نوع الحساب: رمادي للمستخدم، أزرق للأعمال، أخضر للمشرف، أحمر ذهبي للإدارة.',
             style: context.txSub,
           ),
           if (pid != null && pid.premium && pid.expiresAt != null)
@@ -351,26 +398,17 @@ class _IdStoreViewState extends State<IdStoreView> {
     );
   }
 
-  /// رقم بخط الدرجة وتدرج لونها.
-  Widget _number(String id, String tier, double size) => FittedBox(
-        fit: BoxFit.scaleDown,
-        child: ShaderMask(
-          shaderCallback: (r) => LinearGradient(colors: idTierColors(tier)).createShader(r),
-          child: Text(
-            id,
-            textDirection: TextDirection.ltr,
-            style: TextStyle(color: Colors.white, fontSize: size, fontWeight: FontWeight.w900, letterSpacing: 2),
-          ),
-        ),
-      );
+  /// رقم الدرجة حراً بلا خلفية. الحركة للرقم الواحد لا للقوائم.
+  Widget _number(String id, String tier, double size, {bool motion = false}) =>
+      FittedBox(fit: BoxFit.scaleDown, child: IdNumber(id, tier: tier, size: size, motion: motion));
 
   Widget _offer(Map<String, dynamic> x) {
     final tier = x['tier']?.toString() ?? '';
     final colors = idTierColors(tier);
     final id = x['id'].toString();
     final days = (x['durationDays'] as num?)?.toInt() ?? 0;
-    return StoreCard(
-      accent: colors[1],
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Column(
         children: [
           Row(
@@ -387,7 +425,7 @@ class _IdStoreViewState extends State<IdStoreView> {
               _stars(tier),
             ],
           ),
-          Expanded(child: Center(child: _number(id, tier, 30))),
+          Expanded(child: Center(child: _number(id, tier, 38))),
           StoreButton(
             label: '',
             coins: (x['price'] as num?)?.toInt() ?? 0,
@@ -411,9 +449,8 @@ class _IdStoreViewState extends State<IdStoreView> {
     };
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-      child: StoreCard(
-        accent: color,
-        selected: free,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
         child: Column(
           children: [
             Row(
@@ -422,7 +459,7 @@ class _IdStoreViewState extends State<IdStoreView> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _number(x['id'].toString(), tier, 34),
+                      _number(x['id'].toString(), tier, 46, motion: true),
                       Text(note, style: context.txStrong.copyWith(color: color)),
                       if (x['score'] != null) _stars(tier),
                       if (x['score'] != null) Text('${x['tierLabel']} • الفخامة ${x['score']} من 100', style: context.txSub),

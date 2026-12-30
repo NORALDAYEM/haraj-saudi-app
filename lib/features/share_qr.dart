@@ -140,7 +140,8 @@ class ProfileQrSheet extends StatelessWidget {
               RawText(name, textAlign: TextAlign.center, style: context.txTitle.copyWith(color: Colors.white)),
               if (pid != null) ...[
                 const SizedBox(height: 4),
-                IdChip(pid: pid!, size: 12),
+                // الورقة داكنة دائماً، فلون الرقم للخلفية الداكنة.
+                Theme(data: ThemeData.dark(), child: IdChip(pid: pid!, size: 12)),
               ],
               const SizedBox(height: 16),
               Container(
