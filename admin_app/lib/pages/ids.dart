@@ -301,8 +301,11 @@ class _IdsViewState extends State<_IdsView> {
           children: [
             for (final x in reserved)
               ActionChip(
+                // الرقم حر بلا خلفية ولا إطار.
+                backgroundColor: Colors.transparent,
+                side: BorderSide.none,
                 avatar: Icon(Icons.star_rounded, size: 18, color: idTierColors('${x['tier']}')[1]),
-                label: Text('${x['holder']}'.isEmpty ? ltr('${x['id']}') : '${ltr('${x['id']}')} • ${x['holder']}'),
+                label: Text('${x['holder']}'.isEmpty ? ltr('${x['id']}') : '${ltr('${x['id']}')} • ${x['holder']}', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17, color: idTierColors('${x['tier']}')[1])),
                 onPressed: !canGrant || '${x['holder']}'.isNotEmpty ? null : () => setState(() => _grantId.text = '${x['id']}'),
               ),
           ],
