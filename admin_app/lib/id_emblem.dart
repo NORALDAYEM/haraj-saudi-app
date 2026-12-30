@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-/// شعار درجة الرقم المميز وألوانها. مشترك بين تطبيق المستخدمين وتطبيق الإدارة.
+/// شعار التميز وألوان الدرجات. الشعار يُمنح تلقائياً حسب المشتريات ولا يُباع مع الرقم. مشترك بين تطبيق المستخدمين وتطبيق الإدارة.
 
 /// ألوان درجة الرقم المميز، والثاني منها لونها الظاهر.
 List<Color> idTierColors(String tier) => switch (tier) {
@@ -14,6 +14,9 @@ List<Color> idTierColors(String tier) => switch (tier) {
       'custom' => const [Color(0xFF0F766E), Color(0xFF99F6E4), Color(0xFF0F766E)],
       _ => const [Color(0xFF334155), Color(0xFF64748B)],
     };
+
+/// عدد نجوم الدرجة.
+int idTierRank(String tier) => const {'legend': 5, 'royal': 4, 'diamond': 3, 'gold': 2, 'silver': 1}[tier] ?? 0;
 
 /// شعار التميز: إطار يزداد فخامة مع الدرجة، وداخله تاج أو ماسة أو نجمة، وتحته نجوم بعددها.
 class IdTierEmblem extends StatelessWidget {
@@ -32,8 +35,6 @@ class _EmblemPainter extends CustomPainter {
   final String tier;
   final bool stars;
   const _EmblemPainter(this.tier, this.stars);
-
-  static const _rank = {'legend': 5, 'royal': 4, 'diamond': 3, 'gold': 2, 'silver': 1};
 
   Path _burst(Offset c, double r, int points, double depth) {
     final p = Path();
@@ -57,7 +58,7 @@ class _EmblemPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rank = _rank[tier] ?? 0;
+    final rank = idTierRank(tier);
     final colors = idTierColors(tier);
     final showStars = stars && rank > 0;
     final r = size.width * (showStars ? 0.42 : 0.5);
@@ -80,7 +81,6 @@ class _EmblemPainter extends CustomPainter {
     final mark = switch (tier) {
       'legend' || 'royal' => _shape(const [(-.42, .3), (-.48, -.22), (-.2, .02), (0, -.42), (.2, .02), (.48, -.22), (.42, .3)], c, r),
       'diamond' => _shape(const [(-.44, -.1), (-.24, -.34), (.24, -.34), (.44, -.1), (0, .42)], c, r),
-      'custom' => _shape(const [(-.32, -.32), (.32, -.32), (.32, .32), (-.32, .32)], c, r * 0.8),
       _ => _burst(c, r * 0.46, 5, 0.45),
     };
     final ink = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white, colors[1]]).createShader(inner);

@@ -216,6 +216,15 @@ table('id_numbers', 'accounts', 'الأرقام المميزة وأصحابها'
     const held = new Set(rows.map((r) => r.id));
     return [...rows, ...[...kept].filter((id) => !held.has(id)).map((id) => ({ id, number: id, user_id: null, tier: null, reserved: true, price: null, since: null, expires_at: null, granted_by: null }))];
   });
+// تُحسب من دفتر العملات نفسه، فتتغير وحدها بعد كل شراء أو استرداد.
+table('id_emblems', 'accounts', 'شعارات تميز المستخدمين', 'users.view', 'sync', [user('user_id', 'المستخدم'), ['emblem', 'text', 'الشعار'], ['spent', 'int', 'مشتريات المنتجات المميزة'], ['next_from', 'int', 'الشعار التالي من']],
+  (s) => {
+    const { emblemLevels, emblemFor } = require('./ids');
+    const levels = emblemLevels((s.ids || {}).settings);
+    const wallet = require('./wallet').createWallet({ store: s });
+    return entries(s.users).map(([uid]) => [uid, wallet.premiumSpent(uid)]).filter(([, n]) => n > 0)
+      .map(([uid, spent]) => ({ id: uid, user_id: uid, emblem: emblemFor(spent, levels) || null, spent, next_from: Object.values(levels).find((x) => x > spent) || null }));
+  });
 table('driver_dues', 'money', 'مستحقات السائقين', 'payments.view', 'sync', [user('driver_id', 'السائق'), ['due', 'num', 'المستحق'], ['total', 'num', 'الإجمالي'], ['settled', 'num', 'المسدد']],
   (s) => entries(s.driverDues).map(([id, d]) => ({ id, driver_id: id, due: d.due, total: d.total, settled: d.settled })));
 table('driver_due_items', 'money', 'حركات مستحقات السائقين', 'payments.view', 'sync', [['due_id', 'text', 'كشف السائق', { fk: 'driver_dues' }], ['shipping_id', 'text', 'الطلب', { fk: 'shipping_requests', soft: true }], ['type', 'text', 'النوع'], ['amount', 'num', 'المبلغ'], ['percent', 'num', 'النسبة'], admin('admin_id', 'سجلها'), ['at', 'time', 'الوقت']],

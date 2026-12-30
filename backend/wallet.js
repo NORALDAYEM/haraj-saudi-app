@@ -32,6 +32,8 @@ const OLD_REASONS = [
   [/^عمولة قبول/, 'rides'], [/مزاد/, 'auctions'], [/وظيفة|باحث عن عمل/, 'jobs'], [/الدردشة/, 'chat'], [/متجر الزينة/, 'store'],
   [/الرقم المميز/, 'ids'], [/ترقية/, 'partners'], [/الاسم|اسم سابق/, 'profile'], [/إعلان/, 'listings'],
 ];
+// المنتجات المميزة: الزينة والأرقام وتمييز الإعلانات والوظائف ونشرها. منها تُمنح شعارات التميز.
+const PREMIUM = new Set(['store', 'ids', 'listings', 'jobs']);
 const isDebit = (e) => DEBIT.has(e.type);
 const coinsOf = (e) => Math.abs(Number(e.coins) || 0);
 const signed = (e) => (isDebit(e) ? -coinsOf(e) : Number(e.coins) || 0);
@@ -52,8 +54,9 @@ function createWallet({ store }) {
     if (!ix || ix.list !== list || ix.n > list.length) ix = { list, n: 0, users: new Map(), keys: new Map(), refunded: new Set() };
     for (; ix.n < list.length; ix.n += 1) {
       const e = list[ix.n];
-      const w = ix.users.get(e.userId) || { balance: 0, credited: 0, debited: 0, entries: [] };
+      const w = ix.users.get(e.userId) || { balance: 0, credited: 0, debited: 0, premium: 0, entries: [] };
       const d = signed(e);
+      if ((e.type === 'SPEND' || e.type === 'REFUND') && PREMIUM.has(sectionOf(e))) w.premium -= d;
       w.balance += d;
       if (isDebit(e)) w.debited -= d;
       else w.credited += d;
@@ -66,7 +69,14 @@ function createWallet({ store }) {
     }
     return ix;
   }
-  const of = (uid) => index().users.get(uid) || { balance: 0, credited: 0, debited: 0, entries: [] };
+  const of = (uid) => index().users.get(uid) || { balance: 0, credited: 0, debited: 0, premium: 0, entries: [] };
+  /** ما أنفقه على المنتجات المميزة بعد طرح المسترد. */
+  const premiumSpent = (uid) => of(uid).premium;
+  let watcher = null;
+  /** يُستدعى بعد كل شراء بما أنفقه قبله وبعده. */
+  const onSpend = (fn) => {
+    watcher = fn;
+  };
   const ledgerFor = (uid) => {
     const w = of(uid);
     return { balance: w.balance, credited: w.credited };
@@ -92,7 +102,10 @@ function createWallet({ store }) {
     const amount = Math.max(0, Math.round(Number(coins) || 0));
     if (amount === 0) return { id: null, coins: 0 };
     if (of(userId).balance < amount) return null;
-    return add({ type: 'SPEND', source: 'app', userId, coins: amount, reason: String(reason || '').slice(0, 200), ref, ...(section ? { section } : {}) });
+    const before = premiumSpent(userId);
+    const entry = add({ type: 'SPEND', source: 'app', userId, coins: amount, reason: String(reason || '').slice(0, 200), ref, ...(section ? { section } : {}) });
+    if (watcher) watcher(userId, before, premiumSpent(userId));
+    return entry;
   }
 
   const find = (id) => index().list.find((e) => e.id && e.id === id) || null;
@@ -154,7 +167,7 @@ function createWallet({ store }) {
     return out;
   }
 
-  return { ledgerFor, add, spend, refund, lastSpend, find, isRefunded, statement, verify, index, seq: () => index().list.length };
+  return { premiumSpent, onSpend, ledgerFor, add, spend, refund, lastSpend, find, isRefunded, statement, verify, index, seq: () => index().list.length };
 }
 
 /**
@@ -193,4 +206,4 @@ function moneyGate({ wallet, storage, userOf, seconds }) {
 }
 const addedSince = (w, from) => w.index().list.slice(from);
 
-module.exports = { createWallet, moneyGate, sectionOf, signed, coinsOf, isDebit, TYPES, SECTIONS };
+module.exports = { PREMIUM, createWallet, moneyGate, sectionOf, signed, coinsOf, isDebit, TYPES, SECTIONS };

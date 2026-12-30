@@ -19,6 +19,12 @@ const DEFAULT_TIER_SETTINGS = {
   silver: { price: 800, durationDays: 0, active: true },
   custom: { price: 300, durationDays: 0, active: true },
 };
+// شعارات التميز: لا تُباع، وتُمنح تلقائياً حسب مجموع مشتريات المنتجات المميزة بالعملات. من الأدنى للأعلى.
+const EMBLEMS = ['silver', 'gold', 'diamond', 'royal', 'legend'];
+const DEFAULT_EMBLEMS = { silver: 500, gold: 2500, diamond: 8000, royal: 20000, legend: 50000 };
+const emblemLevels = (settings) => ({ ...DEFAULT_EMBLEMS, ...((settings || {}).emblems || {}) });
+const emblemFor = (spent, levels) => EMBLEMS.filter((t) => spent >= levels[t]).pop() || '';
+
 const ROLES = ['user', 'business', 'moderator', 'admin'];
 const ROLE_LABELS = { user: 'مستخدم', business: 'حساب أعمال', moderator: 'مشرف', admin: 'الإدارة' };
 
@@ -153,7 +159,7 @@ function catalog() {
 
 function registerIdRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, control } = deps;
-  const { requirePerm, requireUser, audit, notify, spend, ledgerFor } = adminApi;
+  const { requirePerm, requireUser, audit, notify, spend, ledgerFor, wallet } = adminApi;
 
   function ensureIds() {
     const s = (store.ids = store.ids && typeof store.ids === 'object' ? store.ids : {});
@@ -228,6 +234,24 @@ function registerIdRoutes(app, deps) {
     return 'user';
   }
 
+  const emblemsOn = () => control.get('ids.emblems');
+  const emblemOf = (uid) => (emblemsOn() ? emblemFor(wallet.premiumSpent(uid), emblemLevels(S.settings)) : '');
+  const emblemList = () => (emblemsOn() ? EMBLEMS.map((t) => ({ id: t, label: TIER_LABELS[t], from: emblemLevels(S.settings)[t] })) : []);
+  /** تقدم صاحب الحساب نحو الشعار التالي. */
+  function emblemProgress(uid) {
+    if (!emblemsOn()) return null;
+    const spent = wallet.premiumSpent(uid);
+    const next = emblemList().find((x) => x.from > spent) || null;
+    return { id: emblemOf(uid), spent, next: next && { ...next, need: next.from - spent } };
+  }
+  wallet.onSpend((uid, before, after) => {
+    if (!emblemsOn()) return;
+    const levels = emblemLevels(S.settings);
+    const now = emblemFor(after, levels);
+    if (!now || now === emblemFor(before, levels)) return;
+    notify({ title: 'شعار تميز جديد', body: `مُنحت الشعار ${TIER_LABELS[now]}، ويظهر الآن بجانب رقمك.`, audience: uid, kind: 'badge' });
+  });
+
   /** ما يظهر بجانب الاسم: الرقم المعروض ودرجته ودور صاحبه. */
   function idView(uid) {
     const base = ensureUserId(uid);
@@ -242,6 +266,7 @@ function registerIdRoutes(app, deps) {
       tier: premium ? premium.tier : '',
       tierLabel: premium ? TIER_LABELS[premium.tier] || '' : '',
       expiresAt: premium ? premium.expiresAt || null : null,
+      emblem: emblemOf(uid),
       role,
       roleLabel: ROLE_LABELS[role],
     };
@@ -343,6 +368,7 @@ function registerIdRoutes(app, deps) {
       tiers: TIERS.filter((t) => tiers[t].active).map((t) => ({ id: t, label: TIER_LABELS[t], ...tiers[t] })),
       roles: ROLE_LABELS,
       minLength: minLength(),
+      emblems: emblemList(),
       sections,
       pick,
       items,
@@ -353,7 +379,7 @@ function registerIdRoutes(app, deps) {
   });
 
   app.get('/api/ids/me', requireAppKey, requireUser, (req, res) => {
-    res.json({ ok: true, id: idView(req.user.userId), balance: ledgerFor(req.user.userId).balance });
+    res.json({ ok: true, id: idView(req.user.userId), emblem: emblemProgress(req.user.userId), balance: ledgerFor(req.user.userId).balance });
   });
 
   app.post('/api/ids/buy', requireAppKey, requireUser, (req, res) => {
@@ -396,7 +422,7 @@ function registerIdRoutes(app, deps) {
     S.index[id] = uid;
     S.sales = [...S.sales, { id, uid, tier, price: t.price, at: new Date(now).toISOString() }].slice(-2000);
     saveStore(store);
-    res.json({ ok: true, id: idView(uid), balance: ledgerFor(uid).balance });
+    res.json({ ok: true, id: idView(uid), emblem: emblemProgress(uid), balance: ledgerFor(uid).balance });
   });
 
   /** الرقم لا يتغير إلا بشراء رقم جديد (لا عودة لرقم سابق بعد تركه). */
@@ -437,7 +463,7 @@ function registerIdRoutes(app, deps) {
     for (const x of catalog()) if (!reservedWhy(x.id, EMPTY)) counts[x.tier] = (counts[x.tier] || 0) + 1;
     const owners = Object.values(store.users || {})
       .filter((u) => premiumActive(u) && adminApi.inScope(req.admin, u))
-      .map((u) => ({ userId: u.userId, name: u.name || '', ...u.premiumId }))
+      .map((u) => ({ userId: u.userId, name: u.name || '', emblem: emblemOf(u.userId), ...u.premiumId }))
       .sort((a, b) => String(b.since).localeCompare(String(a.since)))
       .slice(0, 300);
     const sales = S.sales.filter((x) => adminApi.inScope(req.admin, own(store.users, x.uid) || {}));
@@ -445,6 +471,7 @@ function registerIdRoutes(app, deps) {
     res.json({
       ok: true,
       tiers: TIERS.map((t) => ({ id: t, label: TIER_LABELS[t], ...tiers[t], available: counts[t] || 0 })),
+      emblems: EMBLEMS.map((t) => ({ id: t, label: TIER_LABELS[t], from: emblemLevels(S.settings)[t] })),
       roles: ROLES.map((r) => ({ id: r, label: ROLE_LABELS[r] })),
       reserved: S.reserved,
       adminNumbers: adminNumbers(),
@@ -475,6 +502,16 @@ function registerIdRoutes(app, deps) {
       }
       if (x.active !== undefined) next.active = x.active === true;
       cur[t] = next;
+    }
+    if (b.emblems !== undefined) {
+      const next = {};
+      let last = 0;
+      for (const t of EMBLEMS) {
+        const n = strictNum((b.emblems || {})[t], 1, 1e9, { int: true });
+        if (n === null || n <= last) return res.status(400).json({ error: 'اكتب لكل شعار مبلغاً أكبر من الشعار الذي قبله.', code: 'INVALID_INPUT' });
+        next[t] = last = n;
+      }
+      S.settings.emblems = next;
     }
     S.settings.tiers = cur;
     if (Array.isArray(b.reserved)) {
@@ -526,4 +563,4 @@ function registerIdRoutes(app, deps) {
   return { idView, ensureUserId, classify, roleOf };
 }
 
-module.exports = { registerIdRoutes, classify, scoreOf, TIERS, TIER_LABELS, ROLE_LABELS };
+module.exports = { emblemLevels, emblemFor, registerIdRoutes, classify, scoreOf, TIERS, TIER_LABELS, ROLE_LABELS };

@@ -153,6 +153,38 @@ test('ids: the store never sells admin numbers, and a full custom number shows i
   assert.equal((await call('GET', '/api/admin/ids', undefined, u.token)).status, 401);
 });
 
+test('ids: emblems are granted automatically by premium spending, never sold', async () => {
+  const u = await loginUser('+966557400031', 'صاحب شعار');
+  await call('POST', '/api/admin/grants', { userId: u.userId, coins: 90000, reason: 't' }, owner);
+  let me = (await call('GET', '/api/ids/me', undefined, u.token)).data;
+  assert.equal(me.id.emblem, '', 'coins alone grant nothing');
+  assert.equal(me.emblem.next.id, 'silver');
+  // حدود مرتبة فقط، ومن الإدارة فقط.
+  const emblems = { silver: 200, gold: 1000, diamond: 40000, royal: 50000, legend: 60000 };
+  assert.equal((await call('PUT', '/api/admin/ids/settings', { emblems }, u.token)).status, 401);
+  assert.equal((await call('PUT', '/api/admin/ids/settings', { emblems: { ...emblems, gold: 100 } }, owner)).status, 400);
+  assert.equal((await call('PUT', '/api/admin/ids/settings', { emblems }, owner)).status, 200);
+  await call('PUT', '/api/admin/ids/settings', { tiers: { legend: { price: 30000 } } }, owner);
+  // رقم خاص رخيص يعطي الفضي فقط، ثم رقم أسطوري لا يعطي شعاراً أسطورياً بل ما يستحقه مجموع الشراء.
+  let r = await call('POST', '/api/ids/buy', { id: '48213571' }, u.token);
+  assert.equal(r.data.id.emblem, 'silver');
+  r = await call('POST', '/api/ids/buy', { id: '90000' }, u.token);
+  assert.equal(r.data.id.tier, 'legend');
+  assert.equal(r.data.id.emblem, 'gold');
+  assert.equal(r.data.emblem.next.need, 40000 - r.data.emblem.spent);
+  assert.ok(store.notifications.some((n) => n.audience === u.userId && n.body.includes('ذهبي')));
+  assert.equal((await call('GET', `/api/users/${u.userId}`)).data.profile.pid.emblem, 'gold');
+  const { TABLES } = require('../db_schema');
+  const row = () => TABLES.id_emblems.rows(store).find((x) => x.user_id === u.userId);
+  assert.equal(row().emblem, 'gold');
+  // استرداد العملات يعيد حساب الشعار.
+  const entry = store.grants.filter((g) => g.userId === u.userId && g.type === 'SPEND').pop();
+  store.grants.push({ id: 'gtest', type: 'REFUND', userId: u.userId, coins: entry.coins, section: 'ids', refundOf: entry.id, recordedAt: new Date().toISOString() });
+  me = (await call('GET', '/api/ids/me', undefined, u.token)).data;
+  assert.equal(me.id.emblem, 'silver');
+  assert.equal(me.emblem.spent, row().spent);
+});
+
 test('purchases: timed decorations expire and appear in my purchases', async () => {
   const u = await loginUser('+966557400003', 'مشتري زينة');
   await call('POST', '/api/admin/grants', { userId: u.userId, coins: 20000, reason: 't' }, owner);

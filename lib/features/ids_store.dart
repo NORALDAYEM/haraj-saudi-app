@@ -131,9 +131,9 @@ class _IdChipState extends State<IdChip> with SingleTickerProviderStateMixin {
                       letterSpacing: pid.premium ? 1.6 : 0.6,
                     ),
                   ),
-                  if (pid.premium) ...[
+                  if (pid.emblem.isNotEmpty) ...[
                     SizedBox(width: s * 0.3),
-                    IdTierEmblem(pid.tier, size: s * 1.35, stars: false),
+                    IdTierEmblem(pid.emblem, size: s * 1.35, stars: false),
                   ],
                 ],
               ),
@@ -164,6 +164,7 @@ class _IdStoreViewState extends State<IdStoreView> {
   int _seq = 0;
   int _min = 5;
   Map<String, dynamic>? _pick;
+  List<Map<String, dynamic>> _emblems = const [];
   List<Map<String, dynamic>> _sections = const [];
   List<Map<String, dynamic>> _tiers = const [];
   final List<Map<String, dynamic>> _items = [];
@@ -205,6 +206,7 @@ class _IdStoreViewState extends State<IdStoreView> {
         _items.addAll([for (final x in (d['items'] as List? ?? const [])) if (x is Map) Map<String, dynamic>.from(x)]);
         _sections = [for (final x in (d['sections'] as List? ?? const [])) if (x is Map) Map<String, dynamic>.from(x)];
         if (_page == 0) _pick = d['pick'] is Map ? Map<String, dynamic>.from(d['pick'] as Map) : null;
+        _emblems = [for (final x in (d['emblems'] as List? ?? const [])) if (x is Map) Map<String, dynamic>.from(x)];
         _min = (d['minLength'] as num?)?.toInt() ?? 5;
         _hasMore = d['hasMore'] == true;
         _error = null;
@@ -291,6 +293,64 @@ class _IdStoreViewState extends State<IdStoreView> {
     );
   }
 
+  /// درجة فخامة الرقم نجوماً بلونها. الشعار نفسه لا يُباع مع الرقم.
+  Widget _stars(String tier) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [for (var i = 0; i < idTierRank(tier); i++) Icon(Icons.star_rounded, size: 13, color: idTierColors(tier)[1])],
+      );
+
+  /// شعار التميز: ما حصلت عليه، وما يبقى للتالي، وكل الشعارات بحدودها.
+  Widget _emblemCard() {
+    final mine = st.isGuest ? null : st.myEmblem;
+    final have = mine?['id']?.toString() ?? '';
+    final spent = (mine?['spent'] as num?)?.toInt() ?? 0;
+    final next = mine?['next'] is Map ? mine!['next'] as Map : null;
+    final from = (next?['from'] as num?)?.toInt() ?? 0;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+      child: StoreCard(
+        accent: have.isEmpty ? StoreTone.gold : idTierColors(have)[1],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(have.isEmpty ? 'شعار التميز' : 'شعارك: ${idTierName(have)}', style: context.txCard),
+            const SizedBox(height: 4),
+            Text('يُمنح تلقائياً ولا يُباع: كلما زادت مشترياتك من الزينة والأرقام وتمييز الإعلانات ارتفع شعارك.', style: context.txSub),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final e in _emblems)
+                  Expanded(
+                    child: Opacity(
+                      opacity: mine == null || spent >= ((e['from'] as num?)?.toInt() ?? 0) ? 1 : 0.4,
+                      child: Column(
+                        children: [
+                          IdTierEmblem('${e['id']}', size: 46),
+                          const SizedBox(height: 4),
+                          FittedBox(fit: BoxFit.scaleDown, child: Text('${e['label']}', style: context.txStrong)),
+                          FittedBox(fit: BoxFit.scaleDown, child: Text('${e['from']}', style: context.txSub)),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            if (next != null) ...[
+              const SizedBox(height: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(value: from == 0 ? 0 : (spent / from).clamp(0.0, 1.0), minHeight: 8, color: StoreTone.gold, backgroundColor: Colors.white12),
+              ),
+              const SizedBox(height: 6),
+              Text('يبقى ${next['need']} عملة مشتريات للشعار ${next['label']}', style: context.txStrong.copyWith(color: StoreTone.gold)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   /// رقم بخط الدرجة وتدرج لونها.
   Widget _number(String id, String tier, double size) => FittedBox(
         fit: BoxFit.scaleDown,
@@ -315,8 +375,6 @@ class _IdStoreViewState extends State<IdStoreView> {
         children: [
           Row(
             children: [
-              IdTierEmblem(tier, size: 38),
-              const SizedBox(width: 8),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -326,6 +384,7 @@ class _IdStoreViewState extends State<IdStoreView> {
                   ],
                 ),
               ),
+              _stars(tier),
             ],
           ),
           Expanded(child: Center(child: _number(id, tier, 30))),
@@ -359,14 +418,13 @@ class _IdStoreViewState extends State<IdStoreView> {
           children: [
             Row(
               children: [
-                IdTierEmblem(tier, size: 56),
-                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _number(x['id'].toString(), tier, 34),
                       Text(note, style: context.txStrong.copyWith(color: color)),
+                      if (x['score'] != null) _stars(tier),
                       if (x['score'] != null) Text('${x['tierLabel']} • الفخامة ${x['score']} من 100', style: context.txSub),
                     ],
                   ),
@@ -399,13 +457,15 @@ class _IdStoreViewState extends State<IdStoreView> {
           padding: const EdgeInsetsDirectional.fromSTEB(12, 16, 4, 8),
           child: Row(
             children: [
-              IdTierEmblem(tier, size: 44),
-              const SizedBox(width: 8),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(s['label'].toString(), style: context.txCard.copyWith(color: idTierColors(tier)[1])),
+                    Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [Text(s['label'].toString(), style: context.txCard.copyWith(color: idTierColors(tier)[1])), _stars(tier)],
+                    ),
                     Text('${s['price']} عملة', style: context.txSub),
                   ],
                 ),
@@ -441,9 +501,8 @@ class _IdStoreViewState extends State<IdStoreView> {
     _load(reset: true);
   }
 
-  Widget _chip(Widget label, bool on, VoidCallback tap, {Widget? avatar}) => PickChip.of(
+  Widget _chip(Widget label, bool on, VoidCallback tap) => PickChip.of(
         label,
-        avatar: avatar,
         selected: on,
         onColor: StoreTone.gold,
         onInk: StoreTone.onGold,
@@ -460,6 +519,7 @@ class _IdStoreViewState extends State<IdStoreView> {
         child: CustomScrollView(
           slivers: [
             SliverToBoxAdapter(child: _header()),
+            if (_emblems.isNotEmpty) SliverToBoxAdapter(child: _emblemCard()),
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -482,7 +542,7 @@ class _IdStoreViewState extends State<IdStoreView> {
                 for (final t in _tiers)
                   // «خاص» لا قائمة له: يكتبه المستخدم في الخانة أعلاه.
                   if (t['id'] != 'custom')
-                    _chip(Text('${t['label']}'), _tier == t['id'], () => _filter(tier: t['id'].toString()), avatar: IdTierEmblem(t['id'].toString(), size: 20, stars: false)),
+                    _chip(Text('${t['label']}'), _tier == t['id'], () => _filter(tier: t['id'].toString())),
               ]),
             ),
             SliverToBoxAdapter(

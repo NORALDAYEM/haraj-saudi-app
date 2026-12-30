@@ -17,13 +17,16 @@ final _data = {
     for (final (id, label, price) in const [('legend', 'أسطوري', 30000), ('royal', 'ملكي', 12000), ('diamond', 'ماسي', 5000), ('gold', 'ذهبي', 2000), ('silver', 'فضي', 800), ('custom', 'خاص', 300)])
       {'id': id, 'label': label, 'price': price, 'durationDays': 0, 'active': true, 'available': 1240}
   ],
+  'emblems': [
+    for (final (id, label, from) in const [('silver', 'فضي', 500), ('gold', 'ذهبي', 2500), ('diamond', 'ماسي', 8000), ('royal', 'ملكي', 20000), ('legend', 'أسطوري', 50000)]) {'id': id, 'label': label, 'from': from}
+  ],
   'roles': const [],
   'reserved': ['65656'],
   'adminNumbers': [
     for (final n in ['1', '7', '77', '777', '7777', '55555', '777777']) {'id': n, 'tier': 'legend', 'why': 'top', 'holder': n == '1' ? 'مدير التطبيق عبدالرحمن' : ''},
     {'id': '65656', 'tier': 'royal', 'why': 'manual', 'holder': ''},
   ],
-  'owners': [{'id': '90000', 'userId': 'u1', 'name': 'سالم المطيري', 'tier': 'legend', 'price': 30000, 'since': '2026-12-20T10:00:00Z'}],
+  'owners': [{'id': '90000', 'userId': 'u1', 'name': 'سالم المطيري', 'emblem': 'royal', 'tier': 'legend', 'price': 30000, 'since': '2026-12-20T10:00:00Z'}],
   'sales': const [],
   'revenue': 30000,
   'totalPatterns': 24000,
@@ -76,11 +79,11 @@ void main() {
 
   testWidgets('الشعارات والمحجوز بلا تداخل، والضغط على رقم متاح يعبئ خانة المنح', (t) async {
     for (final (w, s) in [(320.0, 1.3), (412.0, 1.0)]) {
-      await _pump(t, IdsAdminPage(session: _session()), width: w, scale: s, height: 3400, name: 'ids_${w.toInt()}');
+      await _pump(t, IdsAdminPage(session: _session()), width: w, scale: s, height: 4200, name: 'ids_${w.toInt()}');
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox());
     }
-    await _pump(t, IdsAdminPage(session: _session()), height: 3400);
+    await _pump(t, IdsAdminPage(session: _session()), height: 4200);
     ActionChip chip(String text) => t.widget(find.ancestor(of: find.textContaining(text), matching: find.byType(ActionChip)).first);
     expect(chip('مدير التطبيق').onPressed, isNull, reason: 'رقم له صاحب');
     chip('55555').onPressed!();
